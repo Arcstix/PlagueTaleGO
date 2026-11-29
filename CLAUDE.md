@@ -31,6 +31,7 @@ L'équipe utilise l'app Claude, pas Claude Code : les CLAUDE.md ne sont **pas ch
 | `/Source/PlagueTaleGO/CLAUDE.md` | Architecture C++, invariants, normes de code, recettes, registre des entités |
 | `/Source/PlagueTaleGO/Audio/CLAUDE.md` | Système audio : architecture, invariants, recettes, registre des événements sonores |
 | `/Source/PlagueTaleGO/BlueDust/CLAUDE.md` | Poussière bleue (traces du joueur) : règles, API pour le Ver et la Statue, contrat du Niagara, recettes |
+| `/Source/PlagueTaleGO/Progression/CLAUDE.md` | Enchaînement des niveaux (séquence, recommencer, suivant, fondu, sauvegarde) et écran de fin de niveau (`UI/`) |
 | `/Source/PlagueTaleGOEditor/CLAUDE.md` | Level Editor : données (`Level/`), outil (module éditeur), invariants, recettes d'extension, décisions |
 
 ## Plan du dépôt
@@ -69,6 +70,7 @@ Détails techniques, état d'avancement et recettes : `/Source/PlagueTaleGOEdito
 3. Placer une `CameraActor` avec le tag `BoardCamera`.
 4. Le décor est libre (hors Level Editor).
 5. Ambiance sonore : acteur **Ambient Sound** posé dans le niveau (guide audio, § « Ambiance d'un niveau »).
+6. Ajouter la map à `Content/Data/Levels/DA_LevelSequence` (liste `Levels`, dans l'ordre de jeu) : sans ça, pas de bouton « Next » vers elle.
 
 Ne pas placer ni régler d'`ABoardNode` à la main : elles sont générées par le Level Editor.
 
@@ -89,6 +91,8 @@ Ne pas placer ni régler d'`ABoardNode` à la main : elles sont générées par 
 | `ATT_` / `SCon_` | Sound Attenuation / Sound Concurrency | `Audio/Settings/` |
 | `DA_AudioLibrary` | Bibliothèque des sons (une seule) | `Audio/` |
 | `NS_` | Niagara System | `FX/` |
+| `WBP_` | Widget Blueprint (interface) | `UI/` |
+| `DA_LevelSequence` | Ordre des niveaux (un seul) | `Data/Levels/` |
 
 - Pour un nouveau type d'asset, suivre la convention UE usuelle (`SM_` Static Mesh, `T_` Texture, `WBP_` Widget, `NS_` Niagara…).
 - `Sandbox/` : tests et prototypes, ne jamais les référencer depuis un niveau ou une classe de production. Le Level Editor ignore les Data Assets de ce dossier.
@@ -126,10 +130,12 @@ Ne pas placer ni régler d'`ABoardNode` à la main : elles sont générées par 
 | Objet | `UBoardItem` | Objet posé sur une case (système pas encore conçu) |
 | Événement sonore | tag `Audio.*`, `UBoardAudioSubsystem` | Moment du jeu qui joue un son ; la bibliothèque `DA_AudioLibrary` dit lequel |
 | Poussière bleue / trace | `UBlueDustTrailComponent`, `FBlueDustTrace` | Trace laissée par le joueur sur ses dernières cases (N-1, N-2…), lue par les ennemis |
+| Séquence de niveaux | `UBoardLevelSequence` (`DA_LevelSequence`) | Ordre de jeu des niveaux ; définit le « niveau suivant » |
+| Écran de fin | `UBoardLevelEndWidget` (`WBP_LevelEnd`), `ABoardHUD` | Écran affiché à la victoire : infos du niveau, Restart / Menu / Next |
 
 ## Maintenance de ces fichiers
 
 - Si un changement rend un CLAUDE.md faux (nouveau dossier, nouvelle règle, nouvelle entité), le mettre à jour **dans le même commit**.
-- Quand un dossier grossit ou a ses propres règles, proposer un CLAUDE.md dédié et l'ajouter à l'Index. Pistes : `Turns/`, `Entities/`, `Board/`, `Items/`, un futur `UI/`.
+- Quand un dossier grossit ou a ses propres règles, proposer un CLAUDE.md dédié et l'ajouter à l'Index. Pistes : `Turns/`, `Entities/`, `Board/`, `Items/`, `UI/` (documenté pour l'instant dans `Progression/CLAUDE.md`).
 - Garder ces fichiers **courts** : règles et pointeurs, pas de documentation exhaustive.
 - Après modification d'un CLAUDE.md, mettre à jour sa copie dans le Project claude.ai (même chemin, ex. `PlagueTaleGO/CLAUDE.md`) si le Project est attaché à la session.
