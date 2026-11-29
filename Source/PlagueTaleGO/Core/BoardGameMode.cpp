@@ -15,11 +15,13 @@
 #include "PlagueTaleGO/Turns/GameFlowSubsystem.h"
 #include "PlagueTaleGO/Items/BoardItemPickup.h"
 #include "PlagueTaleGO/Level/Definitions/BoardItemType.h"
+#include "PlagueTaleGO/UI/BoardHUD.h"
 
 ABoardGameMode::ABoardGameMode()
 {
 	// Par défaut, le visuel C++ ; un BP enfant peut être choisi dans BP_BoardGameMode
 	ItemPickupClass = ABoardItemPickup::StaticClass();
+	HUDClass = ABoardHUD::StaticClass();
 }
 
 void ABoardGameMode::StartPlay()

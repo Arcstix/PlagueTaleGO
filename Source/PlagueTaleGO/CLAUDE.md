@@ -6,7 +6,7 @@
 
 ```
 PlagueTaleGO.h/.cpp     Module + catégorie de log LogPlagueTaleGO
-PlagueTaleGO.Build.cs   Dépendances : Core, CoreUObject, Engine, InputCore, EnhancedInput, GameplayTags, DeveloperSettings, Niagara (+ UnrealEd en éditeur)
+PlagueTaleGO.Build.cs   Dépendances : Core, CoreUObject, Engine, InputCore, EnhancedInput, GameplayTags, DeveloperSettings, Niagara, UMG, Slate, SlateCore (+ UnrealEd en éditeur)
 Audio/                  Sons : UBoardAudioSubsystem (seul lecteur), UBoardAudioLibrary (tag Audio.* → son), tags Audio.*.
                         Documenté dans Audio/CLAUDE.md (avec le registre des événements sonores)
 BlueDust/               Poussière bleue : UBlueDustTrailComponent (traces du joueur, API pour les ennemis),
@@ -21,7 +21,11 @@ Turns/                  Déroulé de la partie : UGameFlowSubsystem (chef d'orch
 Entities/               Pions : ABoardPawn (base abstraite), Player/APlayerPawn (+ UPlayerPlacementSettings),
                         Statue/AWormPawn (le Ver, malgré le nom du dossier)
 Player/                 ABoardPlayerController (entrées souris → intentions). Ne pas confondre avec Entities/Player/
-Core/                   ABoardGameMode (fait apparaître les pions, lance la partie)
+Core/                   ABoardGameMode (fait apparaître les pions, lance la partie, HUD Class = ABoardHUD)
+Progression/            Enchaînement des niveaux : UBoardLevelFlowSubsystem (Game Instance : recommencer, suivant, menu,
+                        fondu, sauvegarde), UBoardLevelSequence (ordre des niveaux), UBoardLevelSettings.
+                        Documenté dans Progression/CLAUDE.md (avec UI/)
+UI/                     ABoardHUD (crée les widgets, observe le GameFlow), UBoardLevelEndWidget (écran de fin de niveau)
 Items/                  UBoardItem (base abstraite, vide pour l'instant)
 ```
 
@@ -33,6 +37,8 @@ Ajouter une dépendance de module : `PlagueTaleGO.Build.cs`, puis régénérer l
 1. `UBoardSubsystem::OnWorldBeginPlay` construit le graphe (avant les `BeginPlay` des acteurs) : cases `ABoardNode` + liens du layout. Il vérifie que la scène correspond au layout et relance la validation (résultats dans le log).
 2. `ABoardGameMode::StartPlay` → `Super::StartPlay()` → `SpawnBoardEntities()` : pour chaque entité du layout, crée le pion (spawn différé), lui passe ses réglages (`ApplyPlacementSettings`), puis `SnapToNode` l'enregistre dans le Board.
 3. `UGameFlowSubsystem::StartGame(PlayerPawn)` lance la machine à états.
+
+`ABoardHUD::BeginPlay` (pendant l'étape 2) lance le fondu d'entrée et s'abonne à `OnStateChanged` (écran de fin à la victoire).
 
 ### Un tour joueur
 ```
@@ -51,7 +57,8 @@ PlayerMove ──► Victory    (si case de sortie)
            └─► EnemyTurn
 EnemyTurn  ──► Defeat     (si joueur attrapé)
            └─► début du tour joueur (ItemUse ou PlayerMove)
-Victory, Defeat : terminaux (DecideNextState renvoie nullptr)
+Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recommencer, niveau suivant) passe par
+                       un changement de map : Progression/CLAUDE.md
 ```
 
 ## Invariants (ne pas casser)
@@ -67,6 +74,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr)
 9. **Le layout du `ABoard` est la source de vérité du plateau** et seul le Level Editor l'écrit. Les `ABoardNode` sont générées ; une règle de jeu liée à une case se teste par comportement (`HasBehavior(BoardTags::…)`), jamais par nom d'asset ni par classe. Voir les invariants du Level Editor dans `/Source/PlagueTaleGOEditor/CLAUDE.md`.
 10. **Un son de gameplay passe toujours par `UBoardAudioSubsystem`**, avec un tag `Audio.*` : jamais de `USoundBase*` en dur ni de `UGameplayStatics::PlaySound*` dans le gameplay. Voir `Audio/CLAUDE.md`.
 11. **La poussière bleue se lit et se modifie uniquement par `UBlueDustTrailComponent`** (`APlayerPawn::GetBlueDustTrail()`), jamais par ses visuels. Voir `BlueDust/CLAUDE.md`.
+12. **Un changement de niveau passe toujours par `UBoardLevelFlowSubsystem`**, jamais par un `OpenLevel` direct ; l'ordre des niveaux n'existe que dans `DA_LevelSequence`. L'UI observe le jeu, elle ne décide d'aucune règle. Voir `Progression/CLAUDE.md`.
 
 ## Normes C++
 
@@ -85,7 +93,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr)
 - `meta = (ClampMin = "...")` sur les valeurs numériques réglables.
 - Getters : `UFUNCTION(BlueprintPure)` + `const`, définis directement dans le `.h`.
 
-**Catégories** (sans accents) : `Board`, `Board|Level` (données du layout), `Board|Grid`, `Board|Grid Preview`, `Board|Visuals`, `Board|Edition` (boutons `CallInEditor`), `GameFlow`, `Input`, `Camera`, `Board|Audio` (réglages audio d'un acteur). Data Assets du Level Editor : `Level Editor` (présentation dans l'outil), `Node`, `Node|Visuals`, `Entity`, `Item`, `Audio` (Sound Overrides). Audio : `Audio`, `Audio|Advanced`, `Audio|Defaults`. Poussière bleue : `BlueDust`, `BlueDust|Visuals`, `BlueDust|Debug`, `BlueDust|Niagara Parameters`. Validation : `Validation`.
+**Catégories** (sans accents) : `Board`, `Board|Level` (données du layout), `Board|Grid`, `Board|Grid Preview`, `Board|Visuals`, `Board|Edition` (boutons `CallInEditor`), `GameFlow`, `Input`, `Camera`, `Board|Audio` (réglages audio d'un acteur). Data Assets du Level Editor : `Level Editor` (présentation dans l'outil), `Node`, `Node|Visuals`, `Entity`, `Item`, `Audio` (Sound Overrides). Audio : `Audio`, `Audio|Advanced`, `Audio|Defaults`. Poussière bleue : `BlueDust`, `BlueDust|Visuals`, `BlueDust|Debug`, `BlueDust|Niagara Parameters`. Validation : `Validation`. Enchaînement des niveaux : `Progression`, `Transition`. Interface : `UI`.
 
 **Data Assets** : leurs propriétés sont `EditAnywhere` (un Data Asset est une instance : `EditDefaultsOnly` les rendrait non modifiables).
 
@@ -98,7 +106,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr)
 - nouveau fichier : commencer directement par `#pragma once` / les includes (pas de texte « Fill out your copyright notice »).
 
 **Logs** : toujours `UE_LOG(LogPlagueTaleGO, <Niveau>, TEXT("[Tag] message en français"))`.
-- tags existants : `[Board]`, `[GameFlow]`, `[GameMode]`, `[Controller]`, `[PlayerMove]`, `[Validation]`, `[Audio]`, `[BlueDust]`.
+- tags existants : `[Board]`, `[GameFlow]`, `[GameMode]`, `[Controller]`, `[PlayerMove]`, `[Validation]`, `[Audio]`, `[BlueDust]`, `[LevelFlow]`, `[HUD]`.
 - module éditeur : `UE_LOG(LogBoardEditor, …, TEXT("[BoardEditor] …"))` (`LogPlagueTaleGO` n'est pas exportée).
 - `Error` : niveau mal construit ou situation impossible. `Warning` : anormal mais récupérable. `Log` : événement important (changement d'état, spawn). `Verbose` : détail de debug.
 
@@ -129,6 +137,8 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr)
 
 **Faire réagir un élément à la poussière bleue** (Ver, Statue…) : voir `BlueDust/CLAUDE.md`, § API et Recettes.
 
+**Ajouter un niveau au jeu, une info à l'écran de fin, l'écran de défaite, brancher le menu** : voir `Progression/CLAUDE.md`, § Recettes.
+
 ## Registre des entités, objets et états
 
 > ⚠️ **Agent : quand une entité, un objet ou un état est ajouté, modifié ou supprimé pendant la session, mettre ce registre à jour dans le même changement.** Les mécaniques ne sont pas figées : indiquer le statut (prototype, validé par les GD…).
@@ -153,4 +163,5 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr)
 | `UPlayerMoveState` | Implémenté : attend un clic sur une case voisine, puis la fin du déplacement |
 | `UItemUseState` | Stub : finit immédiatement |
 | `UEnemyTurnState` | Stub : finit immédiatement (`IsPlayerCaught()` renvoie toujours `false`) |
-| `UVictoryState` / `UDefeatState` | Terminaux : log + message à l'écran |
+| `UVictoryState` | Terminal : log, son, niveau marqué terminé (`UBoardLevelFlowSubsystem`) ; écran de fin affiché par `ABoardHUD` (29/11/2026) |
+| `UDefeatState` | Terminal : log + message à l'écran, son. Pas d'écran de fin (recette dans `Progression/CLAUDE.md`) |

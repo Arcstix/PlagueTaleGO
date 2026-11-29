@@ -13,7 +13,8 @@ public class PlagueTaleGO : ModuleRules
 
 		// DeveloperSettings : UBoardAudioSettings (page « Board Audio » des Project Settings)
 		// Niagara : ABlueDustTrace (visuel de la poussière bleue). Plugin Niagara actif par défaut dans UE5
-		PrivateDependencyModuleNames.AddRange(new string[] { "DeveloperSettings", "Niagara" });
+		// UMG, Slate, SlateCore : widgets de l'interface (UI/)
+		PrivateDependencyModuleNames.AddRange(new string[] { "DeveloperSettings", "Niagara", "UMG", "Slate", "SlateCore" });
 		
 		if (Target.bBuildEditor) { PrivateDependencyModuleNames.Add("UnrealEd"); }
 
