@@ -128,7 +128,7 @@ FText UBoardLevelFlowSubsystem::GetLevelDisplayName(int32 LevelIndex) const
 
 int32 UBoardLevelFlowSubsystem::FindLevelIndex(const TSoftObjectPtr<UWorld>& Level) const
 {
-	return Sequence ? Sequence->FindLevelIndex(Level.ToSoftObjectPath().GetLongPackageName()) : INDEX_NONE;
+	return Sequence ? Sequence->FindLevelIndex(UBoardLevelSequence::GetPackageName(Level)) : INDEX_NONE;
 }
 
 bool UBoardLevelFlowSubsystem::HasNextLevel() const
@@ -178,14 +178,14 @@ void UBoardLevelFlowSubsystem::OpenMenu()
 	}
 }
 
-bool UBoardLevelFlowSubsystem::OpenLevel(int32 LevelIndex)
+bool UBoardLevelFlowSubsystem::OpenLevel(int32 LevelIndex, float FadeDurationOverride)
 {
 	if (!Sequence || !Sequence->Levels.IsValidIndex(LevelIndex))
 	{
 		UE_LOG(LogPlagueTaleGO, Warning, TEXT("[LevelFlow] Niveau %d inexistant : la séquence en compte %d."), LevelIndex + 1, GetLevelCount());
 		return false;
 	}
-	return TransitionTo(UBoardLevelSequence::GetPackageName(Sequence->Levels[LevelIndex]));
+	return TransitionTo(UBoardLevelSequence::GetPackageName(Sequence->Levels[LevelIndex]), FadeDurationOverride);
 }
 
 bool UBoardLevelFlowSubsystem::ConsumeMenuReturn(int32& OutLevelIndex)
@@ -197,7 +197,7 @@ bool UBoardLevelFlowSubsystem::ConsumeMenuReturn(int32& OutLevelIndex)
 	return bWasPending;
 }
 
-bool UBoardLevelFlowSubsystem::TransitionTo(const FString& PackageName)
+bool UBoardLevelFlowSubsystem::TransitionTo(const FString& PackageName, float FadeDurationOverride)
 {
 	UWorld* World = GetCurrentWorld();
 	if (bIsTransitioning || PackageName.IsEmpty() || !World)
@@ -209,7 +209,7 @@ bool UBoardLevelFlowSubsystem::TransitionTo(const FString& PackageName)
 	PendingLevel = PackageName;
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[LevelFlow] Changement de niveau : %s -> %s"), *GetCurrentLevelPackageName(), *PendingLevel);
 
-	const float FadeDuration = GetDefault<UBoardLevelSettings>()->FadeDuration;
+	const float FadeDuration = FadeDurationOverride >= 0.f ? FadeDurationOverride : GetDefault<UBoardLevelSettings>()->FadeDuration;
 	const APlayerController* PlayerController = World->GetFirstPlayerController();
 	if (FadeDuration <= 0.f || !PlayerController || !PlayerController->PlayerCameraManager)
 	{

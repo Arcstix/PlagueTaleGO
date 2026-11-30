@@ -343,7 +343,8 @@ void UMainMenuSubsystem::RequestLaunchFocusedLevel()
 
 	SetScreen(EMainMenuScreen::Launching);
 	PlayMenuSound(AudioTags::Menu_LevelLaunch);
-	if (!LevelFlow->OpenLevel(Node->GetLevelIndex()))
+	const float FadeDurationOverride = Timings.bOverrideLaunchFadeDuration ? Timings.LaunchFadeDuration : -1.f;
+	if (!LevelFlow->OpenLevel(Node->GetLevelIndex(), FadeDurationOverride))
 	{
 		SetScreen(EMainMenuScreen::LevelFocus);
 	}

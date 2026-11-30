@@ -73,8 +73,9 @@ public:
 
 	// Lance un niveau de la séquence (menu principal). Le déblocage est vérifié par l'appelant (IsLevelUnlocked).
 	// Faux si le changement est refusé (index invalide, changement déjà en cours).
+	// FadeDurationOverride < 0 : Fade Duration des Project Settings.
 	UFUNCTION(BlueprintCallable, Category = "Progression")
-	bool OpenLevel(int32 LevelIndex);
+	bool OpenLevel(int32 LevelIndex, float FadeDurationOverride = -1.f);
 
 	// Fondu depuis le noir (image et son), au début d'un niveau ou du menu
 	void FadeIn(APlayerController* PlayerController) const;
@@ -97,13 +98,16 @@ public:
 
 	void ResetProgress();
 
+	// Test (commande LevelFlow.SetCompleted) : marque un niveau terminé ou non, sans y jouer
+	void SetLevelCompleted(int32 LevelIndex, bool bCompleted);
+
 	void DumpToLog() const;
 
 private:
 	UWorld* GetCurrentWorld() const;
 	FString GetCurrentLevelPackageName() const;
 	// Faux si le changement est refusé (changement déjà en cours, map vide)
-	bool TransitionTo(const FString& PackageName);
+	bool TransitionTo(const FString& PackageName, float FadeDurationOverride = -1.f);
 	void OpenPendingLevel();
 	void SaveProgress() const;
 	void HandlePostLoadMap(UWorld* LoadedWorld);

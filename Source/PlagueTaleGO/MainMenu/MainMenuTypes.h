@@ -40,4 +40,12 @@ struct FMainMenuTimings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Menu", meta = (ClampMin = "1",
 		ToolTip = "Ease in / ease out strength of the focus blend. 1 = linear."))
 	float FocusBlendExponent = 2.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Menu", meta = (InlineEditConditionToggle))
+	bool bOverrideLaunchFadeDuration = false;
+
+	// Case décochée : Fade Duration de Project Settings > Board Levels, comme les autres changements de niveau
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Menu", meta = (EditCondition = "bOverrideLaunchFadeDuration", ClampMin = "0", Units = "Seconds",
+		ToolTip = "Fade to black when a level is launched from the menu (Start button). Unchecked: Fade Duration of Project Settings > Board Levels."))
+	float LaunchFadeDuration = 1.5f;
 };

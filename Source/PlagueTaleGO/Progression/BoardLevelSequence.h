@@ -36,6 +36,10 @@ public:
 
 	static FString GetPackageName(const FBoardLevelEntry& Entry);
 
+	// PackageName d'une map, toujours sans préfixe PIE : en PIE, les références vers une map déjà jouée pendant la session
+	// pointent vers sa copie (/Game/Levels/UEDPIE_0_L_01). Seule façon de comparer des maps entre elles.
+	static FString GetPackageName(const TSoftObjectPtr<UWorld>& Level);
+
 #if WITH_EDITOR
 	virtual EDataValidationResult IsDataValid(class FDataValidationContext& Context) const override;
 #endif
