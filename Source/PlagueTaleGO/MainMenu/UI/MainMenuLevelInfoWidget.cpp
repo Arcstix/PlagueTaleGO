@@ -60,8 +60,8 @@ void UMainMenuLevelInfoWidget::Refresh()
 
 	if (LevelNumberText)
 	{
-		LevelNumberText->SetText(FText::Format(LOCTEXT("LevelNumber", "0{0} / 0{1}"),
-			FText::AsNumber(LevelIndex + 1), FText::AsNumber(LevelFlow->GetLevelCount())));
+		LevelNumberText->SetText(FText::Format(LOCTEXT("LevelNumber", "{0} / {1}"),
+			FormatLevelNumber(LevelIndex + 1), FormatLevelNumber(LevelFlow->GetLevelCount())));
 	}
 	if (LevelNameText)
 	{

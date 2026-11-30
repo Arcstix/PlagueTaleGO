@@ -290,6 +290,27 @@ void UBoardLevelFlowSubsystem::ResetProgress()
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[LevelFlow] Progression effacée."));
 }
 
+void UBoardLevelFlowSubsystem::SetLevelCompleted(int32 LevelIndex, bool bCompleted)
+{
+	if (!Progress || !Sequence || !Sequence->Levels.IsValidIndex(LevelIndex))
+	{
+		UE_LOG(LogPlagueTaleGO, Warning, TEXT("[LevelFlow] Niveau %d inexistant : la séquence en compte %d."), LevelIndex + 1, GetLevelCount());
+		return;
+	}
+
+	const FString PackageName = UBoardLevelSequence::GetPackageName(Sequence->Levels[LevelIndex]);
+	if (bCompleted)
+	{
+		Progress->CompletedLevels.Add(PackageName);
+	}
+	else
+	{
+		Progress->CompletedLevels.Remove(PackageName);
+	}
+	SaveProgress();
+	UE_LOG(LogPlagueTaleGO, Log, TEXT("[LevelFlow] Niveau %d marqué %s."), LevelIndex + 1, bCompleted ? TEXT("terminé") : TEXT("non terminé"));
+}
+
 void UBoardLevelFlowSubsystem::SaveProgress() const
 {
 	if (Progress && !UGameplayStatics::SaveGameToSlot(Progress, ProgressSlotName, 0))

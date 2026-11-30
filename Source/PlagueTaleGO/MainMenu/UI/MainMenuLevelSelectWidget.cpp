@@ -112,7 +112,7 @@ void UMainMenuLevelSelectWidget::Refresh()
 	const AMenuLevelNode* Node = Menu->GetSelectedNode();
 	const UBoardLevelFlowSubsystem* LevelFlow = UBoardLevelFlowSubsystem::Get(this);
 	LevelNameText->SetText(Node && LevelFlow
-		? FText::Format(LOCTEXT("LevelName", "0{0} - {1}"), FText::AsNumber(Node->GetLevelIndex() + 1), LevelFlow->GetLevelDisplayName(Node->GetLevelIndex()))
+		? FText::Format(LOCTEXT("LevelName", "{0} - {1}"), FormatLevelNumber(Node->GetLevelIndex() + 1), LevelFlow->GetLevelDisplayName(Node->GetLevelIndex()))
 		: FText::GetEmpty());
 }
 

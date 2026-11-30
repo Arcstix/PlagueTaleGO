@@ -67,6 +67,22 @@ namespace LevelFlowCommands
 		}
 	}
 
+	void SetCompletedCommand(const TArray<FString>& Args, UWorld* World)
+	{
+		UBoardLevelFlowSubsystem* LevelFlow = GetLevelFlow(World);
+		if (!LevelFlow)
+		{
+			return;
+		}
+		if (Args.IsEmpty())
+		{
+			UE_LOG(LogPlagueTaleGO, Warning, TEXT("[LevelFlow] Usage : LevelFlow.SetCompleted <numéro du niveau, à partir de 1> [1 = terminé (défaut), 0 = non terminé]"));
+			return;
+		}
+		const bool bCompleted = Args.Num() < 2 || FCString::Atoi(*Args[1]) != 0;
+		LevelFlow->SetLevelCompleted(FCString::Atoi(*Args[0]) - 1, bCompleted);
+	}
+
 	void ResetProgressCommand(UWorld* World)
 	{
 		if (UBoardLevelFlowSubsystem* LevelFlow = GetLevelFlow(World))
@@ -99,6 +115,11 @@ namespace LevelFlowCommands
 		TEXT("LevelFlow.Menu"),
 		TEXT("Ouvre le menu principal sur la sélection des niveaux, comme le bouton Menu de l'écran de fin."),
 		FConsoleCommandWithWorldDelegate::CreateStatic(&MenuCommand));
+
+	FAutoConsoleCommandWithWorldAndArgs GSetCompletedCommand(
+		TEXT("LevelFlow.SetCompleted"),
+		TEXT("Marque le niveau N terminé (LevelFlow.SetCompleted N) ou non terminé (LevelFlow.SetCompleted N 0). Le menu le prend en compte à sa prochaine ouverture."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&SetCompletedCommand));
 
 	FAutoConsoleCommandWithWorld GResetProgressCommand(
 		TEXT("LevelFlow.ResetProgress"),

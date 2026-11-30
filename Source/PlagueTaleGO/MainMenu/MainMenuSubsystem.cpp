@@ -5,6 +5,7 @@
 #include "PlagueTaleGO/Audio/AudioTags.h"
 #include "PlagueTaleGO/Audio/BoardAudioSubsystem.h"
 #include "PlagueTaleGO/Progression/BoardLevelFlowSubsystem.h"
+#include "PlagueTaleGO/Progression/BoardLevelSequence.h"
 #include "Algo/Sort.h"
 #include "Camera/CameraActor.h"
 #include "Camera/PlayerCameraManager.h"
@@ -162,7 +163,7 @@ void UMainMenuSubsystem::GatherLevelNodes()
 		if (LevelIndex == INDEX_NONE)
 		{
 			UE_LOG(LogPlagueTaleGO, Error, TEXT("[MainMenu] %s : map « %s » absente de DA_LevelSequence, zone ignorée."),
-				*Node->GetActorNameOrLabel(), *Node->GetLevel().ToSoftObjectPath().GetLongPackageName());
+				*Node->GetActorNameOrLabel(), *UBoardLevelSequence::GetPackageName(Node->GetLevel()));
 			continue;
 		}
 		if (LevelNodes.ContainsByPredicate([LevelIndex](const AMenuLevelNode* Other) { return Other->GetLevelIndex() == LevelIndex; }))
@@ -310,8 +311,9 @@ void UMainMenuSubsystem::RequestSelectLevelNode(AMenuLevelNode* Node)
 	{
 		return;
 	}
-	// Pas de son d'aimantation : le rail se déplace derrière le rapprochement, seul le son du rapprochement compte
-	SelectNode(NodeIndex, false, false);
+	// Débloquée : le rail se déplace derrière le rapprochement, seul le son du rapprochement compte.
+	// Verrouillée : pas de rapprochement, la caméra s'y aimante (son d'aimantation) puis le refus est joué.
+	SelectNode(NodeIndex, false, !Node->IsUnlocked());
 	RequestFocusSelectedLevel();
 }
 

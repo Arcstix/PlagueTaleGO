@@ -1,7 +1,6 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
-#include "GameplayTagContainer.h"
 #include "MainMenuTypes.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "MainMenuSubsystem.generated.h"
@@ -11,6 +10,7 @@ class ACameraActor;
 class AMenuLevelNode;
 class AMenuLevelRail;
 class APlayerController;
+struct FGameplayTag;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnMainMenuScreenChanged, EMainMenuScreen, NewScreen, EMainMenuScreen, OldScreen);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMainMenuSelectionChanged, AMenuLevelNode*, SelectedNode);

@@ -31,6 +31,13 @@ UMainMenuSubsystem* UMainMenuScreenWidget::GetMenu() const
 	return UMainMenuSubsystem::Get(this);
 }
 
+FText UMainMenuScreenWidget::FormatLevelNumber(int32 LevelNumber)
+{
+	FNumberFormattingOptions Options;
+	Options.MinimumIntegralDigits = 2;
+	return FText::AsNumber(LevelNumber, &Options);
+}
+
 void UMainMenuScreenWidget::OnScreenShown()
 {
 	for (UMenuButtonWidget* Button : NavigableButtons)

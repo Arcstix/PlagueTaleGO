@@ -43,6 +43,9 @@ protected:
 
 	UMainMenuSubsystem* GetMenu() const;
 
+	// Numéro de niveau affiché, sur 2 chiffres minimum (1 → « 01 », 12 → « 12 »)
+	static FText FormatLevelNumber(int32 LevelNumber);
+
 	// À chaque apparition de l'écran, une fois les données à jour : animation d'apparition du WBP (optionnel)
 	UFUNCTION(BlueprintImplementableEvent, Category = "UI")
 	void OnShown();

@@ -25,7 +25,11 @@ Core/                   ABoardGameMode (fait apparaître les pions, lance la par
 Progression/            Enchaînement des niveaux : UBoardLevelFlowSubsystem (Game Instance : recommencer, suivant, menu,
                         fondu, sauvegarde), UBoardLevelSequence (ordre des niveaux), UBoardLevelSettings.
                         Documenté dans Progression/CLAUDE.md (avec UI/)
-UI/                     ABoardHUD (crée les widgets, observe le GameFlow), UBoardLevelEndWidget (écran de fin de niveau)
+MainMenu/               Menu principal (map L_MainMenu) : AMainMenuGameMode, UMainMenuSubsystem (seul à changer d'écran et de
+                        caméra), AMainMenuPlayerController, AMainMenuHUD, AMenuLevelRail (rail + caméra), AMenuLevelNode (zone
+                        d'un niveau), UI/ (écrans : titre, sélection, panneau d'infos). Documenté dans MainMenu/CLAUDE.md
+UI/                     ABoardHUD (crée les widgets, observe le GameFlow), UBoardLevelEndWidget (écran de fin de niveau),
+                        UMenuButtonWidget + UMenuButtonStyle (bouton générique des menus, documenté dans MainMenu/CLAUDE.md)
 Items/                  UBoardItem (base abstraite, vide pour l'instant)
 ```
 
@@ -74,7 +78,8 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 9. **Le layout du `ABoard` est la source de vérité du plateau** et seul le Level Editor l'écrit. Les `ABoardNode` sont générées ; une règle de jeu liée à une case se teste par comportement (`HasBehavior(BoardTags::…)`), jamais par nom d'asset ni par classe. Voir les invariants du Level Editor dans `/Source/PlagueTaleGOEditor/CLAUDE.md`.
 10. **Un son de gameplay passe toujours par `UBoardAudioSubsystem`**, avec un tag `Audio.*` : jamais de `USoundBase*` en dur ni de `UGameplayStatics::PlaySound*` dans le gameplay. Voir `Audio/CLAUDE.md`.
 11. **La poussière bleue se lit et se modifie uniquement par `UBlueDustTrailComponent`** (`APlayerPawn::GetBlueDustTrail()`), jamais par ses visuels. Voir `BlueDust/CLAUDE.md`.
-12. **Un changement de niveau passe toujours par `UBoardLevelFlowSubsystem`**, jamais par un `OpenLevel` direct ; l'ordre des niveaux n'existe que dans `DA_LevelSequence`. L'UI observe le jeu, elle ne décide d'aucune règle. Voir `Progression/CLAUDE.md`.
+12. **Un changement de niveau passe toujours par `UBoardLevelFlowSubsystem`**, jamais par un `OpenLevel` direct ; l'ordre des niveaux n'existe que dans `DA_LevelSequence`. L'UI observe le jeu, elle ne décide d'aucune règle. Deux maps se comparent uniquement par `UBoardLevelSequence::GetPackageName` (préfixe PIE). Voir `Progression/CLAUDE.md`.
+13. **Dans le menu, `UMainMenuSubsystem` est le seul à changer d'écran et de caméra** ; widgets et controller lui envoient des demandes (`Request*`). Les boutons de menu ne sont jamais focusables (clavier par Enhanced Input). Voir `MainMenu/CLAUDE.md`.
 
 ## Normes C++
 
@@ -93,7 +98,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 - `meta = (ClampMin = "...")` sur les valeurs numériques réglables.
 - Getters : `UFUNCTION(BlueprintPure)` + `const`, définis directement dans le `.h`.
 
-**Catégories** (sans accents) : `Board`, `Board|Level` (données du layout), `Board|Grid`, `Board|Grid Preview`, `Board|Visuals`, `Board|Edition` (boutons `CallInEditor`), `GameFlow`, `Input`, `Camera`, `Board|Audio` (réglages audio d'un acteur). Data Assets du Level Editor : `Level Editor` (présentation dans l'outil), `Node`, `Node|Visuals`, `Entity`, `Item`, `Audio` (Sound Overrides). Audio : `Audio`, `Audio|Advanced`, `Audio|Defaults`. Poussière bleue : `BlueDust`, `BlueDust|Visuals`, `BlueDust|Debug`, `BlueDust|Niagara Parameters`. Validation : `Validation`. Enchaînement des niveaux : `Progression`, `Transition`. Interface : `UI`.
+**Catégories** (sans accents) : `Board`, `Board|Level` (données du layout), `Board|Grid`, `Board|Grid Preview`, `Board|Visuals`, `Board|Edition` (boutons `CallInEditor`), `GameFlow`, `Input`, `Camera`, `Board|Audio` (réglages audio d'un acteur). Data Assets du Level Editor : `Level Editor` (présentation dans l'outil), `Node`, `Node|Visuals`, `Entity`, `Item`, `Audio` (Sound Overrides). Audio : `Audio`, `Audio|Advanced`, `Audio|Defaults`. Poussière bleue : `BlueDust`, `BlueDust|Visuals`, `BlueDust|Debug`, `BlueDust|Niagara Parameters`. Validation : `Validation`. Enchaînement des niveaux : `Progression`, `Transition`. Interface : `UI`. Menu principal : `Menu`, `Menu|Rail`. Style de bouton (Data Asset) : `Text`, `Background`, `Size`.
 
 **Data Assets** : leurs propriétés sont `EditAnywhere` (un Data Asset est une instance : `EditDefaultsOnly` les rendrait non modifiables).
 
@@ -106,7 +111,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 - nouveau fichier : commencer directement par `#pragma once` / les includes (pas de texte « Fill out your copyright notice »).
 
 **Logs** : toujours `UE_LOG(LogPlagueTaleGO, <Niveau>, TEXT("[Tag] message en français"))`.
-- tags existants : `[Board]`, `[GameFlow]`, `[GameMode]`, `[Controller]`, `[PlayerMove]`, `[Validation]`, `[Audio]`, `[BlueDust]`, `[LevelFlow]`, `[HUD]`.
+- tags existants : `[Board]`, `[GameFlow]`, `[GameMode]`, `[Controller]`, `[PlayerMove]`, `[Validation]`, `[Audio]`, `[BlueDust]`, `[LevelFlow]`, `[HUD]`, `[MainMenu]`, `[UI]`.
 - module éditeur : `UE_LOG(LogBoardEditor, …, TEXT("[BoardEditor] …"))` (`LogPlagueTaleGO` n'est pas exportée).
 - `Error` : niveau mal construit ou situation impossible. `Warning` : anormal mais récupérable. `Log` : événement important (changement d'état, spawn). `Verbose` : détail de debug.
 
@@ -137,7 +142,9 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 
 **Faire réagir un élément à la poussière bleue** (Ver, Statue…) : voir `BlueDust/CLAUDE.md`, § API et Recettes.
 
-**Ajouter un niveau au jeu, une info à l'écran de fin, l'écran de défaite, brancher le menu** : voir `Progression/CLAUDE.md`, § Recettes.
+**Ajouter un niveau au jeu, une info à l'écran de fin, l'écran de défaite** : voir `Progression/CLAUDE.md`, § Recettes.
+
+**Ajouter un niveau au menu, un écran (paramètres…), une info au panneau, un bouton, un style de bouton** : voir `MainMenu/CLAUDE.md`, § Recettes.
 
 ## Registre des entités, objets et états
 
