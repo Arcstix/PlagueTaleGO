@@ -43,6 +43,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Progression")
 	FText GetCurrentLevelDisplayName() const;
 
+	// DisplayName de la séquence, sinon le nom de la map ; vide si l'index est invalide
+	UFUNCTION(BlueprintPure, Category = "Progression")
+	FText GetLevelDisplayName(int32 LevelIndex) const;
+
+	// Index d'une map dans la séquence, INDEX_NONE si elle n'y est pas
+	int32 FindLevelIndex(const TSoftObjectPtr<UWorld>& Level) const;
+
 	UFUNCTION(BlueprintPure, Category = "Progression")
 	bool HasNextLevel() const;
 
@@ -60,11 +67,22 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Progression")
 	void OpenNextLevel();
 
+	// Ouvre la map du menu ; le menu s'ouvrira sur la sélection des niveaux, centrée sur le niveau quitté
 	UFUNCTION(BlueprintCallable, Category = "Progression")
 	void OpenMenu();
 
-	// Fondu depuis le noir, au début d'un niveau
+	// Lance un niveau de la séquence (menu principal). Le déblocage est vérifié par l'appelant (IsLevelUnlocked).
+	// Faux si le changement est refusé (index invalide, changement déjà en cours).
+	// FadeDurationOverride < 0 : Fade Duration des Project Settings.
+	UFUNCTION(BlueprintCallable, Category = "Progression")
+	bool OpenLevel(int32 LevelIndex, float FadeDurationOverride = -1.f);
+
+	// Fondu depuis le noir (image et son), au début d'un niveau ou du menu
 	void FadeIn(APlayerController* PlayerController) const;
+
+	// Vrai si la map du menu a été ouverte par OpenMenu : OutLevelIndex = niveau quitté (INDEX_NONE si hors séquence).
+	// Lu une seule fois : un lancement direct de la map du menu repart sur l'écran titre.
+	bool ConsumeMenuReturn(int32& OutLevelIndex);
 
 	// --- Progression sauvegardée ---
 
@@ -74,14 +92,22 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Progression")
 	bool IsLevelCompleted(int32 LevelIndex) const;
 
+	// Déblocage séquentiel : le premier niveau, ou celui dont le précédent est terminé
+	UFUNCTION(BlueprintPure, Category = "Progression")
+	bool IsLevelUnlocked(int32 LevelIndex) const;
+
 	void ResetProgress();
+
+	// Test (commande LevelFlow.SetCompleted) : marque un niveau terminé ou non, sans y jouer
+	void SetLevelCompleted(int32 LevelIndex, bool bCompleted);
 
 	void DumpToLog() const;
 
 private:
 	UWorld* GetCurrentWorld() const;
 	FString GetCurrentLevelPackageName() const;
-	void TransitionTo(const FString& PackageName);
+	// Faux si le changement est refusé (changement déjà en cours, map vide)
+	bool TransitionTo(const FString& PackageName, float FadeDurationOverride = -1.f);
 	void OpenPendingLevel();
 	void SaveProgress() const;
 	void HandlePostLoadMap(UWorld* LoadedWorld);
@@ -95,4 +121,7 @@ private:
 	FString PendingLevel;
 	FTimerHandle TransitionTimer;
 	bool bIsTransitioning = false;
+
+	bool bMenuReturnPending = false;
+	int32 MenuReturnLevelIndex = INDEX_NONE;
 };

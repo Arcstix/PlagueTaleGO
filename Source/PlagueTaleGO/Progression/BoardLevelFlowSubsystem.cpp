@@ -3,6 +3,7 @@
 #include "BoardLevelSettings.h"
 #include "BoardProgressSaveGame.h"
 #include "PlagueTaleGO/PlagueTaleGO.h"
+#include "AudioDevice.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -69,6 +70,13 @@ void UBoardLevelFlowSubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 	}
 	bIsTransitioning = false;
 	PendingLevel.Reset();
+
+	// Le fondu audio (bShouldFadeAudio) agit sur le volume général de l'appareil audio, qui survit au changement de map.
+	// Une map sans fondu d'entrée resterait muette : on rétablit le volume, le fondu d'entrée éventuel le reprend à l'image suivante.
+	if (FAudioDeviceHandle AudioDevice = LoadedWorld->GetAudioDevice())
+	{
+		AudioDevice->SetTransientPrimaryVolume(1.f);
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -101,11 +109,26 @@ int32 UBoardLevelFlowSubsystem::GetLevelCount() const
 FText UBoardLevelFlowSubsystem::GetCurrentLevelDisplayName() const
 {
 	const int32 Index = GetCurrentLevelIndex();
-	if (Index != INDEX_NONE && !Sequence->Levels[Index].DisplayName.IsEmpty())
+	return Index != INDEX_NONE
+		? GetLevelDisplayName(Index)
+		: FText::FromString(FPackageName::GetShortName(GetCurrentLevelPackageName()));
+}
+
+FText UBoardLevelFlowSubsystem::GetLevelDisplayName(int32 LevelIndex) const
+{
+	if (!Sequence || !Sequence->Levels.IsValidIndex(LevelIndex))
 	{
-		return Sequence->Levels[Index].DisplayName;
+		return FText::GetEmpty();
 	}
-	return FText::FromString(FPackageName::GetShortName(GetCurrentLevelPackageName()));
+	const FBoardLevelEntry& Entry = Sequence->Levels[LevelIndex];
+	return Entry.DisplayName.IsEmpty()
+		? FText::FromString(FPackageName::GetShortName(UBoardLevelSequence::GetPackageName(Entry)))
+		: Entry.DisplayName;
+}
+
+int32 UBoardLevelFlowSubsystem::FindLevelIndex(const TSoftObjectPtr<UWorld>& Level) const
+{
+	return Sequence ? Sequence->FindLevelIndex(UBoardLevelSequence::GetPackageName(Level)) : INDEX_NONE;
 }
 
 bool UBoardLevelFlowSubsystem::HasNextLevel() const
@@ -146,32 +169,58 @@ void UBoardLevelFlowSubsystem::OpenMenu()
 		UE_LOG(LogPlagueTaleGO, Warning, TEXT("[LevelFlow] Aucune map de menu : la choisir dans Project Settings > Game > Board Levels > Menu Level."));
 		return;
 	}
-	TransitionTo(GetDefault<UBoardLevelSettings>()->MenuLevel.ToSoftObjectPath().GetLongPackageName());
+
+	const int32 LeftLevelIndex = GetCurrentLevelIndex();
+	if (TransitionTo(GetDefault<UBoardLevelSettings>()->MenuLevel.ToSoftObjectPath().GetLongPackageName()))
+	{
+		bMenuReturnPending = true;
+		MenuReturnLevelIndex = LeftLevelIndex;
+	}
 }
 
-void UBoardLevelFlowSubsystem::TransitionTo(const FString& PackageName)
+bool UBoardLevelFlowSubsystem::OpenLevel(int32 LevelIndex, float FadeDurationOverride)
+{
+	if (!Sequence || !Sequence->Levels.IsValidIndex(LevelIndex))
+	{
+		UE_LOG(LogPlagueTaleGO, Warning, TEXT("[LevelFlow] Niveau %d inexistant : la séquence en compte %d."), LevelIndex + 1, GetLevelCount());
+		return false;
+	}
+	return TransitionTo(UBoardLevelSequence::GetPackageName(Sequence->Levels[LevelIndex]), FadeDurationOverride);
+}
+
+bool UBoardLevelFlowSubsystem::ConsumeMenuReturn(int32& OutLevelIndex)
+{
+	OutLevelIndex = MenuReturnLevelIndex;
+	const bool bWasPending = bMenuReturnPending;
+	bMenuReturnPending = false;
+	MenuReturnLevelIndex = INDEX_NONE;
+	return bWasPending;
+}
+
+bool UBoardLevelFlowSubsystem::TransitionTo(const FString& PackageName, float FadeDurationOverride)
 {
 	UWorld* World = GetCurrentWorld();
 	if (bIsTransitioning || PackageName.IsEmpty() || !World)
 	{
-		return;
+		return false;
 	}
 
 	bIsTransitioning = true;
 	PendingLevel = PackageName;
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[LevelFlow] Changement de niveau : %s -> %s"), *GetCurrentLevelPackageName(), *PendingLevel);
 
-	const float FadeDuration = GetDefault<UBoardLevelSettings>()->FadeDuration;
+	const float FadeDuration = FadeDurationOverride >= 0.f ? FadeDurationOverride : GetDefault<UBoardLevelSettings>()->FadeDuration;
 	const APlayerController* PlayerController = World->GetFirstPlayerController();
 	if (FadeDuration <= 0.f || !PlayerController || !PlayerController->PlayerCameraManager)
 	{
 		OpenPendingLevel();
-		return;
+		return true;
 	}
 
-	// bHoldWhenFinished : l'écran reste noir jusqu'au chargement
-	PlayerController->PlayerCameraManager->StartCameraFade(0.f, 1.f, FadeDuration, FLinearColor::Black, false, true);
+	// bShouldFadeAudio : le volume général suit le fondu ; bHoldWhenFinished : l'écran reste noir jusqu'au chargement
+	PlayerController->PlayerCameraManager->StartCameraFade(0.f, 1.f, FadeDuration, FLinearColor::Black, true, true);
 	World->GetTimerManager().SetTimer(TransitionTimer, this, &UBoardLevelFlowSubsystem::OpenPendingLevel, FadeDuration, false);
+	return true;
 }
 
 void UBoardLevelFlowSubsystem::OpenPendingLevel()
@@ -193,7 +242,7 @@ void UBoardLevelFlowSubsystem::FadeIn(APlayerController* PlayerController) const
 	{
 		return;
 	}
-	PlayerController->PlayerCameraManager->StartCameraFade(1.f, 0.f, FadeDuration, FLinearColor::Black);
+	PlayerController->PlayerCameraManager->StartCameraFade(1.f, 0.f, FadeDuration, FLinearColor::Black, true);
 }
 
 // ---------------------------------------------------------------------------
@@ -224,6 +273,12 @@ bool UBoardLevelFlowSubsystem::IsLevelCompleted(int32 LevelIndex) const
 		&& Progress->CompletedLevels.Contains(UBoardLevelSequence::GetPackageName(Sequence->Levels[LevelIndex]));
 }
 
+bool UBoardLevelFlowSubsystem::IsLevelUnlocked(int32 LevelIndex) const
+{
+	return Sequence && Sequence->Levels.IsValidIndex(LevelIndex)
+		&& (LevelIndex == 0 || IsLevelCompleted(LevelIndex - 1));
+}
+
 void UBoardLevelFlowSubsystem::ResetProgress()
 {
 	if (!Progress)
@@ -233,6 +288,27 @@ void UBoardLevelFlowSubsystem::ResetProgress()
 	Progress->CompletedLevels.Reset();
 	SaveProgress();
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[LevelFlow] Progression effacée."));
+}
+
+void UBoardLevelFlowSubsystem::SetLevelCompleted(int32 LevelIndex, bool bCompleted)
+{
+	if (!Progress || !Sequence || !Sequence->Levels.IsValidIndex(LevelIndex))
+	{
+		UE_LOG(LogPlagueTaleGO, Warning, TEXT("[LevelFlow] Niveau %d inexistant : la séquence en compte %d."), LevelIndex + 1, GetLevelCount());
+		return;
+	}
+
+	const FString PackageName = UBoardLevelSequence::GetPackageName(Sequence->Levels[LevelIndex]);
+	if (bCompleted)
+	{
+		Progress->CompletedLevels.Add(PackageName);
+	}
+	else
+	{
+		Progress->CompletedLevels.Remove(PackageName);
+	}
+	SaveProgress();
+	UE_LOG(LogPlagueTaleGO, Log, TEXT("[LevelFlow] Niveau %d marqué %s."), LevelIndex + 1, bCompleted ? TEXT("terminé") : TEXT("non terminé"));
 }
 
 void UBoardLevelFlowSubsystem::SaveProgress() const

@@ -2,7 +2,8 @@
 
 > Lire d'abord `/CLAUDE.md` (racine) puis `/Source/PlagueTaleGO/CLAUDE.md` (normes C++).
 > Ce fichier couvre l'enchaînement niveau → niveau, la progression sauvegardée et l'écran de fin de niveau (`UI/`).
-> Le passage menu → niveau (feature menu) n'est pas encore fait : voir § 6 et § 10. Branche : `feature/LevelTransitionMenu`.
+> Le menu principal (sélection des niveaux, lancement) est documenté dans `MainMenu/CLAUDE.md`.
+> Branches : `feature/LevelTransitionMenu`, puis `feature/MainMenu` (lancement depuis le menu, déblocage, fondu audio).
 
 ## 1. Fonctionnement (inspiré de Hitman GO)
 
@@ -10,9 +11,12 @@
 - À la victoire, après un court délai, l'**écran de fin** apparaît par-dessus le plateau :
   - zone d'infos : « Level 2 / 5 - Name » (plus tard : objectifs façon Hitman GO) ;
   - **Restart** : recharge le niveau ; **Next** : niveau suivant de la séquence, **caché** au dernier niveau et sur une
-    map hors séquence ; **Menu** : **visible mais désactivé** tant qu'aucune map de menu n'est réglée.
-- Tout changement de niveau passe par un **fondu au noir**, et chaque niveau commence par un fondu depuis le noir.
-- Un niveau gagné est **sauvegardé** comme terminé (servira au menu : déblocage, coches).
+    map hors séquence ; **Menu** : ouvre le menu principal **directement sur la sélection des niveaux**, caméra sur le
+    niveau quitté (désactivé si aucune map de menu n'est réglée).
+- Tout changement de niveau passe par un **fondu au noir, image et son**, et chaque niveau (ou le menu) commence par un
+  fondu depuis le noir.
+- Un niveau gagné est **sauvegardé** comme terminé. **Déblocage séquentiel** : le niveau N est jouable si N-1 est terminé
+  (`IsLevelUnlocked`, lu par le menu).
 - La défaite n'affiche rien pour l'instant (pas encore atteignable en jeu) : recette au § 6.
 
 ## 2. Fichiers
@@ -23,7 +27,8 @@ Progression/
                                   validation (map vide, doublon)
   BoardLevelSettings.h/.cpp       UBoardLevelSettings : Project Settings > Game > Board Levels (séquence, map du menu, fondu)
   BoardProgressSaveGame.h         UBoardProgressSaveGame : niveaux terminés (slot « BoardProgress »)
-  BoardLevelFlowSubsystem.h/.cpp  UBoardLevelFlowSubsystem (Game Instance) : niveau courant, changements de niveau, fondu, sauvegarde
+  BoardLevelFlowSubsystem.h/.cpp  UBoardLevelFlowSubsystem (Game Instance) : niveau courant, changements de niveau (dont OpenLevel
+                                  depuis le menu), fondu image + son, sauvegarde, déblocage, retour au menu (ConsumeMenuReturn)
   LevelFlowCommands.cpp           Commandes console LevelFlow.* (hors Shipping)
 UI/
   BoardHUD.h/.cpp                 ABoardHUD (HUD Class de ABoardGameMode) : fondu d'entrée, écran de fin à la victoire
@@ -40,10 +45,10 @@ PlayerMove ─► UVictoryState::Enter ─► UBoardLevelFlowSubsystem::MarkCurr
      │
      └─ OnStateChanged ─► ABoardHUD (délai LevelEndDelay) ─► CreateWidget(WBP_LevelEnd) ─► AddToViewport
                                                                       │ clic
-                         UBoardLevelFlowSubsystem::RestartLevel / OpenNextLevel / OpenMenu
-                           fondu au noir (PlayerCameraManager) ─► timer ─► UGameplayStatics::OpenLevel
+                         UBoardLevelFlowSubsystem::RestartLevel / OpenNextLevel / OpenMenu   (menu : OpenLevel(Index))
+                           fondu au noir image + son (PlayerCameraManager) ─► timer ─► UGameplayStatics::OpenLevel
                                                                       │ nouvelle map
-                         PostLoadMapWithWorld (fin du changement) ; ABoardHUD::BeginPlay ─► FadeIn
+                         PostLoadMapWithWorld (fin du changement, volume rétabli) ; ABoardHUD / AMainMenuHUD::BeginPlay ─► FadeIn
 ```
 
 - **Game Instance Subsystem** : la Game Instance vit du lancement à la fermeture du jeu ; ses subsystems survivent aux
@@ -52,23 +57,30 @@ PlayerMove ─► UVictoryState::Enter ─► UBoardLevelFlowSubsystem::MarkCurr
 - **Widget C++ + WBP** : le C++ porte la logique, le WBP la mise en page. `meta = (BindWidget)` relie un membre C++ au
   widget du WBP **de même nom** ; s'il manque, le WBP ne compile pas. Équivalent Godot : `%NomUnique` + `@onready`.
 - **Niveau courant** : retrouvé dans la séquence par le nom de package de la map (`/Game/Levels/L_01`), préfixe PIE retiré.
+- **Fondu audio** : `StartCameraFade(…, bShouldFadeAudio = true)` fait suivre au volume général l'opacité du fondu
+  (volume « transient » de l'appareil audio). Il survit au changement de map : `HandlePostLoadMap` le remet à 1, le fondu
+  d'entrée le reprend à l'image suivante.
+- **Retour au menu** : `OpenMenu` mémorise le niveau quitté ; le menu le lit une seule fois (`ConsumeMenuReturn`) pour
+  s'ouvrir sur la sélection. Une ouverture directe de la map du menu repart sur l'écran titre.
 
 ## 4. Invariants (ne pas casser)
 
-1. **Tout changement de niveau en jeu passe par `UBoardLevelFlowSubsystem`** (`RestartLevel`, `OpenNextLevel`, `OpenMenu`) :
+1. **Tout changement de niveau en jeu passe par `UBoardLevelFlowSubsystem`** (`RestartLevel`, `OpenNextLevel`, `OpenMenu`, `OpenLevel`) :
    jamais de `OpenLevel` direct (fondu, protection contre le double changement, futur écran de chargement).
 2. **L'ordre des niveaux n'existe que dans `DA_LevelSequence`.** Aucun nom de map en dur dans le code.
 3. **L'UI ne décide d'aucune règle de jeu** : `ABoardHUD` observe le GameFlow, le widget appelle le subsystem. La victoire
    reste décidée par `UGameFlowSubsystem::DecideNextState`, la sauvegarde par `UVictoryState`.
 4. **La sauvegarde identifie un niveau par son nom de package**, jamais par son index : réordonner la séquence ne casse pas
    la progression (renommer ou déplacer une map, si : elle redevient « non terminée »).
+5. **Deux maps se comparent uniquement par `UBoardLevelSequence::GetPackageName`** (préfixe PIE retiré, § 9).
+6. **La règle de déblocage n'existe que dans `IsLevelUnlocked`.**
 
 ## 5. Configuration (dans l'éditeur)
 
 | Où | Réglage |
 |---|---|
 | `Content/Data/Levels/DA_LevelSequence` (Data Asset `Board Level Sequence`) | `Levels` : les maps dans l'ordre, `Display Name` en anglais |
-| Project Settings > Game > Board Levels | `Level Sequence` = `DA_LevelSequence`, `Menu Level` (vide pour l'instant), `Fade Duration` |
+| Project Settings > Game > Board Levels | `Level Sequence` = `DA_LevelSequence`, `Menu Level` = `L_MainMenu`, `Fade Duration` (image et son) |
 | `Content/UI/WBP_LevelEnd` (parent `BoardLevelEndWidget`) | Boutons nommés `RestartButton`, `MenuButton`, `NextButton` ; texte optionnel `LevelInfoText` |
 | `Content/Blueprints/UI/BP_BoardHUD` (parent `BoardHUD`) | `Level End Widget Class` = `WBP_LevelEnd`, `Level End Delay` |
 | `BP_BoardGameMode` | `HUD Class` = `BP_BoardHUD` |
@@ -88,12 +100,11 @@ de la liste est l'ordre de jeu. Une map absente de la séquence reste jouable (t
 `UDefeatState` ; donner au widget le résultat (ex. `SetResult(bool bVictory)` appelé avant `AddToViewport`) pour cacher
 Next et changer le titre. Ne pas marquer le niveau terminé.
 
-**Brancher le futur menu**
-1. Créer la map du menu et la choisir dans Project Settings > Board Levels > `Menu Level` : le bouton Menu s'active seul.
-   Référencée seulement par les Project Settings : l'ajouter à *List of maps to include in a packaged build*.
-2. Lancer un niveau depuis le menu : ajouter `OpenLevel(int32 LevelIndex)` au subsystem (même `TransitionTo`).
-3. Déblocage / coches : `IsLevelCompleted(Index)`, `GetLevelCount()`. Règle de déblocage à faire valider par les GD.
-4. `GameDefaultMap` (`DefaultEngine.ini`) : la map de démarrage deviendra le menu.
+**Rendre un niveau sélectionnable dans le menu** : en plus de la séquence, poser sa zone dans `L_MainMenu`
+(`MainMenu/CLAUDE.md`, recette « Ajouter un niveau au menu »).
+
+**Durée de fondu propre à une transition** : `OpenLevel(Index, FadeDurationOverride)` ; `TransitionTo` accepte la même
+surcharge (≥ 0 remplace `Fade Duration`). Pour Restart / Next / Menu, ajouter le paramètre à la fonction publique concernée.
 
 **Ajouter un champ à la sauvegarde** : un `UPROPERTY()` dans `UBoardProgressSaveGame` (relu vide dans les anciennes
 sauvegardes), écrit par le subsystem via `SaveProgress()`.
@@ -106,8 +117,12 @@ sauvegardes), écrit par le subsystem via `SaveProgress()`.
 | `LevelFlow.Next` | Niveau suivant (sans marquer le niveau courant terminé) |
 | `LevelFlow.Restart` | Recharge le niveau |
 | `LevelFlow.ResetProgress` | Efface les niveaux terminés |
+| `LevelFlow.SetCompleted N [0\|1]` | Marque le niveau N terminé (défaut) ou non terminé, sans y jouer |
+| `LevelFlow.Open N` | Lance le niveau N de la séquence (à partir de 1), même verrouillé |
+| `LevelFlow.Menu` | Ouvre le menu sur la sélection des niveaux, comme le bouton Menu |
 
-Sauvegarde sur disque : `Saved/SaveGames/BoardProgress.sav` (partagée entre l'éditeur et le PIE).
+Sauvegarde sur disque : `Saved/SaveGames/BoardProgress.sav` (partagée entre l'éditeur et le PIE). Le menu lit l'état
+des niveaux à son ouverture : après une commande de progression, `LevelFlow.Menu`.
 
 ## 8. Journal des décisions
 
@@ -121,11 +136,18 @@ Sauvegarde sur disque : `Saved/SaveGames/BoardProgress.sav` (partagée entre l'�
 | 29/11/2026 | Next caché au dernier niveau ; Menu visible mais désactivé tant que le menu n'existe pas | Choix de l'équipe |
 | 29/11/2026 | Fondu au noir à chaque changement + sauvegarde des niveaux terminés dès maintenant | Choix de l'équipe |
 | 29/11/2026 | Zone d'infos = « Level N / Total - Name » en attendant les objectifs | Choix de l'équipe |
+| 30/11/2026 | Déblocage séquentiel (`IsLevelUnlocked`) | Choix de l'équipe (modèle Hitman GO) |
+| 30/11/2026 | Bouton Menu → menu ouvert sur la sélection, centré sur le niveau quitté (`ConsumeMenuReturn`) | Choix de l'équipe (modèle Hitman GO) |
+| 30/11/2026 | Fondu audio à chaque changement de niveau (`bShouldFadeAudio`, natif) | Choix de l'équipe ; aucun asset (Sound Mix) à maintenir |
+| 30/11/2026 | Map de démarrage = `L_MainMenu` | Le jeu s'ouvre sur le menu |
 
 ## 9. Pièges UE rencontrés
 
 - **Préfixe PIE** : en PIE, la map jouée est une copie nommée `/Game/Levels/UEDPIE_0_L_01` → `UWorld::RemovePIEPrefix`
-  avant de comparer avec la séquence.
+  avant de comparer avec la séquence. **Les références vers une map déjà jouée pendant la session PIE** (ex. zones du menu)
+  pointent aussi vers cette copie → `UBoardLevelSequence::GetPackageName` retire le préfixe partout.
+- **Fondu audio et changement de map** : le volume général baissé par `bShouldFadeAudio` appartient à l'appareil audio et
+  survit au changement de map → remis à 1 dans `HandlePostLoadMap` (une map sans fondu d'entrée resterait muette).
 - **`OpenLevel` est différé** (chargement à la frame suivante) : la fin du changement est détectée par
   `FCoreUObjectDelegates::PostLoadMapWithWorld`, pas après l'appel.
 - **Fondu tenu** : `StartCameraFade(..., bHoldWhenFinished = true)` garde l'écran noir jusqu'au chargement ; le nouveau
@@ -142,5 +164,5 @@ Sauvegarde sur disque : `Saved/SaveGames/BoardProgress.sav` (partagée entre l'�
 
 - Objectifs par niveau façon Hitman GO (mallette, nombre de coups…) : à définir par les GD.
 - Fin de la séquence : que se passe-t-il après le dernier niveau (crédits, retour au menu) ?
-- Règle de déblocage des niveaux dans le menu.
-- Sons d'UI (clic de bouton, apparition de l'écran) : non validés par les GD.
+- Sons de l'écran de fin (clic de bouton, apparition) : non branchés. Les boutons du menu ont les leurs
+  (`UMenuButtonWidget`) : l'écran de fin pourrait les réutiliser.

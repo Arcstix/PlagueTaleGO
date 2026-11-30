@@ -1,4 +1,5 @@
 ﻿#include "BoardLevelSequence.h"
+#include "Engine/World.h"
 
 #if WITH_EDITOR
 #include "Misc/DataValidation.h"
@@ -12,15 +13,21 @@ int32 UBoardLevelSequence::FindLevelIndex(const FString& PackageName) const
 	{
 		return INDEX_NONE;
 	}
-	return Levels.IndexOfByPredicate([&PackageName](const FBoardLevelEntry& Entry)
+	const FString CleanPackageName = UWorld::RemovePIEPrefix(PackageName);
+	return Levels.IndexOfByPredicate([&CleanPackageName](const FBoardLevelEntry& Entry)
 	{
-		return GetPackageName(Entry) == PackageName;
+		return GetPackageName(Entry) == CleanPackageName;
 	});
 }
 
 FString UBoardLevelSequence::GetPackageName(const FBoardLevelEntry& Entry)
 {
-	return Entry.Level.ToSoftObjectPath().GetLongPackageName();
+	return GetPackageName(Entry.Level);
+}
+
+FString UBoardLevelSequence::GetPackageName(const TSoftObjectPtr<UWorld>& Level)
+{
+	return UWorld::RemovePIEPrefix(Level.ToSoftObjectPath().GetLongPackageName());
 }
 
 #if WITH_EDITOR

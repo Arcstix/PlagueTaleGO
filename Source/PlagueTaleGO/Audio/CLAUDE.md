@@ -98,7 +98,7 @@ Piste : un Sound Mix + `UGameplayStatics::SetSoundMixClassOverride` / `PushSound
 > ⚠️ **Agent : tenir ce tableau à jour dans le même changement que le code** (ajout, déplacement, suppression d'un
 > événement), puis la liste du guide partagé. Les événements ne sont pas figés : indiquer le statut.
 
-État au 25/11/2026 (survol et utilisation d'objet ajoutés le même jour) :
+État au 30/11/2026 (sons du menu principal ajoutés) :
 
 | Tag | Déclencheur | Nature | Contexte (varie selon) | Statut |
 |---|---|---|---|---|
@@ -108,6 +108,19 @@ Piste : un Sound Mix + `UGameplayStatics::SetSoundMixClassOverride` / `PushSound
 | `Audio.UI.HoverNode` | `UGameFlowSubsystem::PlayHoverSound` (survol d'une case **cliquable** dans l'état courant, sans objet) | 2D, court | Type de la case survolée | Branché |
 | `Audio.UI.HoverItem` | `UGameFlowSubsystem::PlayHoverSound` (survol d'une case cliquable qui donne un objet ; remplace `HoverNode`) | 2D, court | Type de l'objet (`UBoardSubsystem::GetItemTypeAt`) | Branché |
 | `Audio.Item.Use` | `UItemUseState::PlayUseSound` (début de `ApplyToNodes`, sur la case du joueur) | 3D, court | Type de l'objet | Branché |
+| `Audio.Menu.ButtonHover` | `UMenuButtonWidget` : le bouton devient surligné (survol souris ou sélection clavier). Réglable par instance (`Hover Sound`) | 2D, court | — | Branché |
+| `Audio.Menu.ButtonClick` | `UMenuButtonWidget::Press` (clic ou Entrée). Réglable par instance (`Click Sound`), vidé sur les boutons dont l'action joue déjà un son | 2D, court | — | Branché |
+| `Audio.Menu.Denied` | `UMenuButtonWidget` indisponible (`Denied Sound`) ; `UMainMenuSubsystem` : niveau verrouillé, paramètres pas encore disponibles | 2D, court | — | Branché |
+| `Audio.Menu.Start` | `UMainMenuSubsystem::RequestStart` (titre → sélection, début du fondu) | 2D, court | — | Branché |
+| `Audio.Menu.Back` | `UMainMenuSubsystem::RequestBack` (sélection → titre, début du fondu) | 2D, court | — | Branché |
+| `Audio.Menu.RailStep` | `UMainMenuSubsystem::SelectNode` (la caméra du rail part vers un autre niveau : molette, flèches, clavier, fin de glisser) | 2D, court | — | Branché |
+| `Audio.Menu.LevelHover` | `UMainMenuSubsystem::SetHoveredLevelNode` (la souris entre sur la zone d'un niveau, écran de sélection) | 2D, court | — | Branché |
+| `Audio.Menu.LevelFocus` | `UMainMenuSubsystem::RequestFocusSelectedLevel` (rapprochement) | 2D, court | — | Branché |
+| `Audio.Menu.LevelUnfocus` | `UMainMenuSubsystem::RequestBack` (retour sur le rail) | 2D, court | — | Branché |
+| `Audio.Menu.LevelLaunch` | `UMainMenuSubsystem::RequestLaunchFocusedLevel` (début du fondu, le son baisse avec lui) | 2D, court | — | Branché |
+
+Musique du menu : acteur Ambient Sound posé dans `L_MainMenu` (aucun tag). Les fondus internes du menu (titre ↔ sélection)
+ne touchent pas au son ; les changements de niveau le font baisser avec l'image (`Progression/CLAUDE.md`).
 
 Le survol ne joue rien au changement vers une case non cliquable ni quand le joueur ne peut pas agir (`UpdateHover` du
 controller n'envoie que les changements de case, et seulement si `CanPlayerAct()`). Pendant le choix d'un objet, passer
@@ -156,6 +169,8 @@ En PIE, console du jeu (touche **²** en AZERTY). Absentes du build Shipping.
 | 25/11/2026 | Son de déplacement joué au **début** du déplacement, contexte = case de destination | Demande de l'équipe (`ArrivalSoundEvent` renommé `MoveSoundEvent`) |
 | 25/11/2026 | Survol : son seulement sur une case cliquable, 2D ; case avec objet = événement à part (`HoverItem`, contexte = type d'objet) ; joué dans `UGameFlowSubsystem::SubmitHover` (commun à tous les états) | Choix de l'équipe : le son dit « tu peux aller ici » ; le controller reste sans logique de tour |
 | 25/11/2026 | Utilisation d'un objet : un seul événement `Item.Use` sur la case du joueur, selon le type d'objet. Le son de case superposé (`Item.UseOnNode`), ajouté le même jour, a été retiré | Choix de l'équipe : aucune situation où le son de case serait utile |
+| 30/11/2026 | Sons du menu : un tag par moment (`Audio.Menu.*`) ; sons des boutons réglables par instance de `WBP_MenuButton` | Beaucoup de sons prévus dans le menu, intégrables sans code ; un même bouton générique pour tous les menus |
+| 30/11/2026 | Musique du menu = Ambient Sound dans `L_MainMenu` ; fondu audio natif (`bShouldFadeAudio`) à chaque changement de niveau | Convention « décor sonore = acteur posé » ; aucun Sound Mix à maintenir |
 
 ## 9. Pièges UE rencontrés
 

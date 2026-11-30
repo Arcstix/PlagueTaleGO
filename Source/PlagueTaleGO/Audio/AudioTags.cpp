@@ -8,4 +8,15 @@ namespace AudioTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_HoverNode, "Audio.UI.HoverNode", "Survol d'une case cliquable sans objet (2D). Varie selon le type de la case.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_HoverItem, "Audio.UI.HoverItem", "Survol d'une case cliquable qui donne un objet (2D). Varie selon le type de l'objet.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Use, "Audio.Item.Use", "Utilisation d'un objet, sur la case du joueur (3D). Varie selon le type de l'objet.");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_ButtonHover, "Audio.Menu.ButtonHover", "Menu : un bouton devient surligné, souris ou clavier (2D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_ButtonClick, "Audio.Menu.ButtonClick", "Menu : un bouton est validé (2D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_Denied, "Audio.Menu.Denied", "Menu : action refusée, niveau verrouillé ou bouton indisponible (2D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_Start, "Audio.Menu.Start", "Menu : écran titre vers la sélection des niveaux (2D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_Back, "Audio.Menu.Back", "Menu : sélection des niveaux vers l'écran titre (2D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_RailStep, "Audio.Menu.RailStep", "Menu : la caméra du rail part vers un autre niveau (2D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_LevelHover, "Audio.Menu.LevelHover", "Menu : la souris passe sur la zone d'un niveau (2D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_LevelFocus, "Audio.Menu.LevelFocus", "Menu : rapprochement sur la zone d'un niveau (2D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_LevelUnfocus, "Audio.Menu.LevelUnfocus", "Menu : retour sur le rail depuis la zone d'un niveau (2D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_LevelLaunch, "Audio.Menu.LevelLaunch", "Menu : lancement d'un niveau (2D).");
 }

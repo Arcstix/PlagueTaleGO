@@ -8,7 +8,7 @@
 - **GO-like** (inspiré de Hitman GO) dans l'univers **A Plague Tale**. Projet d'école M1 (1er trimestre), équipe GP / GA / GD / LD.
 - **Deadline : janvier 2027.**
 - **Unreal Engine 5.8** (5.8.3), C++. Deux modules : `PlagueTaleGO` (runtime, le jeu) et `PlagueTaleGOEditor` (éditeur uniquement, Level Editor).
-- **Cible : Desktop uniquement**, contrôle à la souris.
+- **Cible : Desktop uniquement**, contrôle à la souris (le menu principal se joue aussi entièrement au clavier).
 - L'équipe découvre UE et le C++ cette année : Commenter tout mécanisme UE non évident.
 - Les **mécaniques ne sont pas figées**. Ne pas inventer de règle de jeu : en cas de doute sur une mécanique, **demander plutôt que supposer**.
 
@@ -31,7 +31,8 @@ L'équipe utilise l'app Claude, pas Claude Code : les CLAUDE.md ne sont **pas ch
 | `/Source/PlagueTaleGO/CLAUDE.md` | Architecture C++, invariants, normes de code, recettes, registre des entités |
 | `/Source/PlagueTaleGO/Audio/CLAUDE.md` | Système audio : architecture, invariants, recettes, registre des événements sonores |
 | `/Source/PlagueTaleGO/BlueDust/CLAUDE.md` | Poussière bleue (traces du joueur) : règles, API pour le Ver et la Statue, contrat du Niagara, recettes |
-| `/Source/PlagueTaleGO/Progression/CLAUDE.md` | Enchaînement des niveaux (séquence, recommencer, suivant, fondu, sauvegarde) et écran de fin de niveau (`UI/`) |
+| `/Source/PlagueTaleGO/Progression/CLAUDE.md` | Enchaînement des niveaux (séquence, recommencer, suivant, fondu, sauvegarde, déblocage) et écran de fin de niveau (`UI/`) |
+| `/Source/PlagueTaleGO/MainMenu/CLAUDE.md` | Menu principal : écran titre, sélection des niveaux sur un rail, rapprochement, lancement, construction de la scène, bouton générique des menus |
 | `/Source/PlagueTaleGOEditor/CLAUDE.md` | Level Editor : données (`Level/`), outil (module éditeur), invariants, recettes d'extension, décisions |
 
 ## Plan du dépôt
@@ -46,7 +47,7 @@ PlagueTaleGO.uproject
 
 - **Ne jamais lire, modifier ni committer** : `Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/`, `.vs/`, `.idea/`, `*.sln`, `*.slnx` (générés).
 - Les `.uasset` / `.umap` sont binaires : Claude ne peut ni les lire ni les modifier. Décrire les étapes à faire dans l'éditeur.
-- Config actuelle : map de démarrage `Levels/NodeLevel`, GameMode par défaut `BP_BoardGameMode`.
+- Config actuelle : map de démarrage `Levels/MainMenu/L_MainMenu` (menu principal, GameMode `BP_MainMenuGameMode` réglé dans sa map), GameMode par défaut `BP_BoardGameMode` (niveaux de plateau, dans `Levels/Levels/`).
 
 ## Qui touche à quoi
 
@@ -71,6 +72,7 @@ Détails techniques, état d'avancement et recettes : `/Source/PlagueTaleGOEdito
 4. Le décor est libre (hors Level Editor).
 5. Ambiance sonore : acteur **Ambient Sound** posé dans le niveau (guide audio, § « Ambiance d'un niveau »).
 6. Ajouter la map à `Content/Data/Levels/DA_LevelSequence` (liste `Levels`, dans l'ordre de jeu) : sans ça, pas de bouton « Next » vers elle.
+7. Poser sa zone dans le menu : un `BP_MenuLevelNode` dans `L_MainMenu`, le long du rail (`/Source/PlagueTaleGO/MainMenu/CLAUDE.md` § 6) : sans ça, le niveau n'est pas sélectionnable.
 
 Ne pas placer ni régler d'`ABoardNode` à la main : elles sont générées par le Level Editor.
 
@@ -91,7 +93,8 @@ Ne pas placer ni régler d'`ABoardNode` à la main : elles sont générées par 
 | `ATT_` / `SCon_` | Sound Attenuation / Sound Concurrency | `Audio/Settings/` |
 | `DA_AudioLibrary` | Bibliothèque des sons (une seule) | `Audio/` |
 | `NS_` | Niagara System | `FX/` |
-| `WBP_` | Widget Blueprint (interface) | `UI/` |
+| `WBP_` | Widget Blueprint (interface) | `UI/` (`UI/MainMenu/` pour les écrans du menu) |
+| `DA_ButtonStyle_` | Style de bouton de menu (Data Asset `Menu Button Style`) | `UI/Styles/` |
 | `DA_LevelSequence` | Ordre des niveaux (un seul) | `Data/Levels/` |
 
 - Pour un nouveau type d'asset, suivre la convention UE usuelle (`SM_` Static Mesh, `T_` Texture, `WBP_` Widget, `NS_` Niagara…).
@@ -132,10 +135,14 @@ Ne pas placer ni régler d'`ABoardNode` à la main : elles sont générées par 
 | Poussière bleue / trace | `UBlueDustTrailComponent`, `FBlueDustTrace` | Trace laissée par le joueur sur ses dernières cases (N-1, N-2…), lue par les ennemis |
 | Séquence de niveaux | `UBoardLevelSequence` (`DA_LevelSequence`) | Ordre de jeu des niveaux ; définit le « niveau suivant » |
 | Écran de fin | `UBoardLevelEndWidget` (`WBP_LevelEnd`), `ABoardHUD` | Écran affiché à la victoire : infos du niveau, Restart / Menu / Next |
+| Menu principal | `L_MainMenu`, `UMainMenuSubsystem`, `EMainMenuScreen` | Map d'ouverture : écran titre, sélection des niveaux, rapprochement, lancement |
+| Rail / zone de niveau | `AMenuLevelRail`, `AMenuLevelNode` | Fil (spline) sur lequel glisse la caméra de la sélection / emplacement cliquable d'un niveau sur ce fil |
+| Rapprochement | écran `LevelFocus` | Caméra rapprochée sur une zone + panneau d'infos (Commencer / Quitter) |
+| Déblocage | `UBoardLevelFlowSubsystem::IsLevelUnlocked` | Niveau N jouable si N-1 terminé |
 
 ## Maintenance de ces fichiers
 
 - Si un changement rend un CLAUDE.md faux (nouveau dossier, nouvelle règle, nouvelle entité), le mettre à jour **dans le même commit**.
-- Quand un dossier grossit ou a ses propres règles, proposer un CLAUDE.md dédié et l'ajouter à l'Index. Pistes : `Turns/`, `Entities/`, `Board/`, `Items/`, `UI/` (documenté pour l'instant dans `Progression/CLAUDE.md`).
+- Quand un dossier grossit ou a ses propres règles, proposer un CLAUDE.md dédié et l'ajouter à l'Index. Pistes : `Turns/`, `Entities/`, `Board/`, `Items/`, `Camera/`, `UI/` (documenté pour l'instant dans `Progression/CLAUDE.md` et `MainMenu/CLAUDE.md`).
 - Garder ces fichiers **courts** : règles et pointeurs, pas de documentation exhaustive.
 - Après modification d'un CLAUDE.md, mettre à jour sa copie dans le Project claude.ai (même chemin, ex. `PlagueTaleGO/CLAUDE.md`) si le Project est attaché à la session.

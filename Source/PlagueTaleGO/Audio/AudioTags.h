@@ -34,4 +34,36 @@ namespace AudioTags
 
 	// Utilisation d'un objet, sur la case du joueur (3D, son court ; contexte : type de l'objet)
 	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Use);
+
+	// --- Menu principal (tous 2D, sons courts) ---
+
+	// Un bouton de menu devient surligné : survol souris ou sélection clavier (UMenuButtonWidget::HoverSound)
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_ButtonHover);
+
+	// Un bouton de menu est validé (UMenuButtonWidget::ClickSound)
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_ButtonClick);
+
+	// Action refusée : niveau verrouillé, bouton indisponible, paramètres pas encore disponibles
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_Denied);
+
+	// Écran titre → sélection des niveaux (début du fondu)
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_Start);
+
+	// Sélection des niveaux → écran titre (début du fondu)
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_Back);
+
+	// La caméra du rail part vers un autre niveau
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_RailStep);
+
+	// La souris passe sur la zone d'un niveau
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_LevelHover);
+
+	// Rapprochement de la caméra sur la zone d'un niveau
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_LevelFocus);
+
+	// Retour de la caméra sur le rail depuis la zone d'un niveau
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_LevelUnfocus);
+
+	// Lancement d'un niveau (début du fondu au noir)
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_LevelLaunch);
 }
