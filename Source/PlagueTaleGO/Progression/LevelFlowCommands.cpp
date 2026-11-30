@@ -44,6 +44,29 @@ namespace LevelFlowCommands
 		}
 	}
 
+	void OpenCommand(const TArray<FString>& Args, UWorld* World)
+	{
+		UBoardLevelFlowSubsystem* LevelFlow = GetLevelFlow(World);
+		if (!LevelFlow)
+		{
+			return;
+		}
+		if (Args.IsEmpty())
+		{
+			UE_LOG(LogPlagueTaleGO, Warning, TEXT("[LevelFlow] Usage : LevelFlow.Open <numéro du niveau, à partir de 1>"));
+			return;
+		}
+		LevelFlow->OpenLevel(FCString::Atoi(*Args[0]) - 1);
+	}
+
+	void MenuCommand(UWorld* World)
+	{
+		if (UBoardLevelFlowSubsystem* LevelFlow = GetLevelFlow(World))
+		{
+			LevelFlow->OpenMenu();
+		}
+	}
+
 	void ResetProgressCommand(UWorld* World)
 	{
 		if (UBoardLevelFlowSubsystem* LevelFlow = GetLevelFlow(World))
@@ -66,6 +89,16 @@ namespace LevelFlowCommands
 		TEXT("LevelFlow.Restart"),
 		TEXT("Recharge le niveau courant."),
 		FConsoleCommandWithWorldDelegate::CreateStatic(&RestartCommand));
+
+	FAutoConsoleCommandWithWorldAndArgs GOpenCommand(
+		TEXT("LevelFlow.Open"),
+		TEXT("Ouvre le niveau N de la séquence (N à partir de 1), même s'il est verrouillé."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&OpenCommand));
+
+	FAutoConsoleCommandWithWorld GMenuCommand(
+		TEXT("LevelFlow.Menu"),
+		TEXT("Ouvre le menu principal sur la sélection des niveaux, comme le bouton Menu de l'écran de fin."),
+		FConsoleCommandWithWorldDelegate::CreateStatic(&MenuCommand));
 
 	FAutoConsoleCommandWithWorld GResetProgressCommand(
 		TEXT("LevelFlow.ResetProgress"),

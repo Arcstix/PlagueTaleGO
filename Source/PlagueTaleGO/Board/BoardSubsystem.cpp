@@ -5,6 +5,7 @@
 #include "BoardNode.h"
 #include "../Entities/ABoardPawn.h"
 #include "PlagueTaleGO/PlagueTaleGO.h"
+#include "PlagueTaleGO/Core/BoardGameMode.h"
 #include "PlagueTaleGO/Level/Validation/BoardValidator.h"
 #include "EngineUtils.h"
 #include "PlagueTaleGO/Items/BoardItemPickup.h"
@@ -24,7 +25,11 @@ void UBoardSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	Board = BoardIt ? *BoardIt : nullptr;
 	if (!Board)
 	{
-		UE_LOG(LogPlagueTaleGO, Error, TEXT("[Board] Aucun ABoard dans le niveau : graphe vide."));
+		// Map sans plateau (menu principal) : normal hors d'un GameMode de plateau
+		if (InWorld.GetAuthGameMode<ABoardGameMode>())
+		{
+			UE_LOG(LogPlagueTaleGO, Error, TEXT("[Board] Aucun ABoard dans le niveau : graphe vide."));
+		}
 		return;
 	}
 

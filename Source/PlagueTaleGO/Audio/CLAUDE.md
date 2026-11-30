@@ -155,7 +155,7 @@ En PIE, console du jeu (touche **²** en AZERTY). Absentes du build Shipping.
 | 24/11/2026 | Ambiance de niveau = acteur Ambient Sound posé dans le niveau | Contrôlée directement par LD / GA ; ne s'arrête pas en fin de partie (à revoir si les GD le demandent) |
 | 25/11/2026 | Son de déplacement joué au **début** du déplacement, contexte = case de destination | Demande de l'équipe (`ArrivalSoundEvent` renommé `MoveSoundEvent`) |
 | 25/11/2026 | Survol : son seulement sur une case cliquable, 2D ; case avec objet = événement à part (`HoverItem`, contexte = type d'objet) ; joué dans `UGameFlowSubsystem::SubmitHover` (commun à tous les états) | Choix de l'équipe : le son dit « tu peux aller ici » ; le controller reste sans logique de tour |
-| 25/11/2026 | Utilisation d'un objet : un seul événement `Item.Use` sur la case du joueur, selon le type d'objet. Le son de case superposé (`Item.UseOnNode`), ajouté le même jour, a été retiré | Choix de l'équipe : aucune situation où le son de case serait utile |
+| 25/11/2026 | Utilisation d'un objet : un seul événement `Item.Use` sur la case du joueur, selon le type d'objet. Le son de case superposé (`Item.UseOnNode`), ajouté le même jour, a été retiré | Choix de l'équipe : aucune situation où le son de case serait utile |loop
 
 ## 9. Pièges UE rencontrés
 
