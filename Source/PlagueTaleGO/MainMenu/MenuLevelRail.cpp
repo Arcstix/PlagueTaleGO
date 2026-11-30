@@ -77,7 +77,7 @@ void AMenuLevelRail::MoveTo(float Distance, bool bInstant)
 
 void AMenuLevelRail::DragBy(float ScreenDelta)
 {
-	CurrentDistance = FMath::Clamp(CurrentDistance + ScreenDelta * DragSpeed, MinDistance - Overscroll, MaxDistance + Overscroll);
+	CurrentDistance = FMath::Clamp(CurrentDistance + ScreenDelta * DragSpeed * (bInvertDrag ? -1.f : 1.f), MinDistance - Overscroll, MaxDistance + Overscroll);
 	TargetDistance = CurrentDistance;
 	SetActorTickEnabled(false);
 	ApplyDistance(CurrentDistance);

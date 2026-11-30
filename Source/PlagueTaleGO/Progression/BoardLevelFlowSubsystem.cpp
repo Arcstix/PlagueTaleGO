@@ -178,14 +178,14 @@ void UBoardLevelFlowSubsystem::OpenMenu()
 	}
 }
 
-void UBoardLevelFlowSubsystem::OpenLevel(int32 LevelIndex)
+bool UBoardLevelFlowSubsystem::OpenLevel(int32 LevelIndex)
 {
 	if (!Sequence || !Sequence->Levels.IsValidIndex(LevelIndex))
 	{
 		UE_LOG(LogPlagueTaleGO, Warning, TEXT("[LevelFlow] Niveau %d inexistant : la séquence en compte %d."), LevelIndex + 1, GetLevelCount());
-		return;
+		return false;
 	}
-	TransitionTo(UBoardLevelSequence::GetPackageName(Sequence->Levels[LevelIndex]));
+	return TransitionTo(UBoardLevelSequence::GetPackageName(Sequence->Levels[LevelIndex]));
 }
 
 bool UBoardLevelFlowSubsystem::ConsumeMenuReturn(int32& OutLevelIndex)

@@ -44,6 +44,10 @@ public:
 	// Clic souris ou Entrée sur le bouton surligné
 	void Press();
 
+	// Vrai quand un écran (UMainMenuScreenWidget) gère le surlignage pour la navigation clavier.
+	// Faux : le bouton se surligne seul au survol souris (ex. flèches du rail).
+	void SetNavigationManaged(bool bInManaged);
+
 	UPROPERTY(BlueprintAssignable, Category = "UI")
 	FOnMenuButtonEvent OnClicked;
 
@@ -90,9 +94,13 @@ private:
 	UFUNCTION()
 	void HandleButtonHovered();
 
+	UFUNCTION()
+	void HandleButtonUnhovered();
+
 	void ApplyVisuals();
 	void PlaySound(const FGameplayTag& Event) const;
 
 	bool bHighlighted = false;
 	bool bAvailable = true;
+	bool bNavigationManaged = false;
 };

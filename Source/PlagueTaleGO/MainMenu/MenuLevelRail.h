@@ -63,6 +63,9 @@ protected:
 		ToolTip = "Rail distance (cm) travelled per pixel of mouse drag."))
 	float DragSpeed = 4.f;
 
+	UPROPERTY(EditAnywhere, Category = "Menu|Rail", meta = (ToolTip = "Unchecked: dragging the mouse down moves the camera forward along the rail, as if grabbing the scene."))
+	bool bInvertDrag = false;
+
 	UPROPERTY(EditAnywhere, Category = "Menu|Rail", meta = (ClampMin = "0", Units = "Centimeters",
 		ToolTip = "How far a mouse drag can go past the first and last level before snapping back."))
 	float Overscroll = 200.f;

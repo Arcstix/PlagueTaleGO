@@ -9,6 +9,7 @@ void UMainMenuScreenWidget::SetNavigableButtons(const TArray<UMenuButtonWidget*>
 		if (Button)
 		{
 			Button->OnHovered.RemoveDynamic(this, &UMainMenuScreenWidget::HandleButtonHovered);
+			Button->SetNavigationManaged(false);
 		}
 	}
 
@@ -18,6 +19,7 @@ void UMainMenuScreenWidget::SetNavigableButtons(const TArray<UMenuButtonWidget*>
 		if (Button)
 		{
 			NavigableButtons.Add(Button);
+			Button->SetNavigationManaged(true);
 			Button->OnHovered.AddDynamic(this, &UMainMenuScreenWidget::HandleButtonHovered);
 		}
 	}
@@ -41,6 +43,11 @@ void UMainMenuScreenWidget::OnScreenShown()
 	{
 		HighlightIndex(DefaultButtonIndex, false);
 	}
+}
+
+void UMainMenuScreenWidget::NotifyShown()
+{
+	OnShown();
 }
 
 bool UMainMenuScreenWidget::HandleNavigate(FIntPoint Direction)

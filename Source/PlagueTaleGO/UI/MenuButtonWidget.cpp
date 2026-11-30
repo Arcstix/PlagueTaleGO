@@ -37,6 +37,7 @@ void UMenuButtonWidget::NativeOnInitialized()
 	}
 	Button->OnClicked.AddDynamic(this, &UMenuButtonWidget::HandleButtonClicked);
 	Button->OnHovered.AddDynamic(this, &UMenuButtonWidget::HandleButtonHovered);
+	Button->OnUnhovered.AddDynamic(this, &UMenuButtonWidget::HandleButtonUnhovered);
 }
 
 void UMenuButtonWidget::SetHighlighted(bool bInHighlighted, bool bPlaySound)
@@ -76,9 +77,26 @@ void UMenuButtonWidget::HandleButtonClicked()
 	Press();
 }
 
+void UMenuButtonWidget::SetNavigationManaged(bool bInManaged)
+{
+	bNavigationManaged = bInManaged;
+}
+
 void UMenuButtonWidget::HandleButtonHovered()
 {
+	if (!bNavigationManaged)
+	{
+		SetHighlighted(true);
+	}
 	OnHovered.Broadcast(this);
+}
+
+void UMenuButtonWidget::HandleButtonUnhovered()
+{
+	if (!bNavigationManaged)
+	{
+		SetHighlighted(false, false);
+	}
 }
 
 void UMenuButtonWidget::ApplyVisuals()

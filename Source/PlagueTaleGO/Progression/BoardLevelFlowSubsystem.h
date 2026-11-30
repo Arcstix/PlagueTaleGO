@@ -72,8 +72,9 @@ public:
 	void OpenMenu();
 
 	// Lance un niveau de la séquence (menu principal). Le déblocage est vérifié par l'appelant (IsLevelUnlocked).
+	// Faux si le changement est refusé (index invalide, changement déjà en cours).
 	UFUNCTION(BlueprintCallable, Category = "Progression")
-	void OpenLevel(int32 LevelIndex);
+	bool OpenLevel(int32 LevelIndex);
 
 	// Fondu depuis le noir (image et son), au début d'un niveau ou du menu
 	void FadeIn(APlayerController* PlayerController) const;

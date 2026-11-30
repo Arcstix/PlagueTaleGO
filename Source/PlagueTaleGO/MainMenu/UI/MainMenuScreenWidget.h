@@ -26,8 +26,11 @@ class PLAGUETALEGO_API UMainMenuScreenWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	// Appelé par le HUD à chaque apparition de l'écran
+	// Appelé par le HUD à chaque apparition de l'écran : remet le surlignage, puis les sous-classes rafraîchissent leurs données
 	virtual void OnScreenShown();
+
+	// Appelé par le HUD juste après OnScreenShown : déclenche l'événement Blueprint OnShown
+	void NotifyShown();
 
 	// Les fonctions Handle* renvoient vrai si l'entrée a été traitée
 	virtual bool HandleNavigate(FIntPoint Direction);
@@ -39,6 +42,10 @@ protected:
 	void SetNavigableButtons(const TArray<UMenuButtonWidget*>& InButtons);
 
 	UMainMenuSubsystem* GetMenu() const;
+
+	// À chaque apparition de l'écran, une fois les données à jour : animation d'apparition du WBP (optionnel)
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI")
+	void OnShown();
 
 	UPROPERTY(EditAnywhere, Category = "UI", meta = (ToolTip = "Keyboard axis used to move between the buttons of this screen."))
 	EMenuNavigationAxis NavigationAxis = EMenuNavigationAxis::Vertical;
