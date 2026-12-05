@@ -24,6 +24,9 @@ public:
 	// Applique les réglages du niveau (UPlayerPlacementSettings), avant BeginPlay. Sans réglages : valeurs du BP.
 	virtual void ApplyPlacementSettings(const UBoardPlacementSettings* Settings) override;
 
+	// Le joueur peut entrer sur la tête d'une Créature active : il y meurt (défaite décidée par le conducteur)
+	virtual bool CanEnterCellOf(const ABoardPawn* Occupant) const override;
+
 	// Trace de poussière bleue laissée derrière le joueur (point d'accès des futures features : ver, statue…)
 	UFUNCTION(BlueprintPure, Category = "BlueDust")
 	UBlueDustTrailComponent* GetBlueDustTrail() const { return BlueDustTrail; }

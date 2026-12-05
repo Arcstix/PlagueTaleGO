@@ -6,13 +6,12 @@
 #include "PlagueTaleGO/Turns/GameFlowState.h"
 #include "EnemyTurnState.generated.h"
 
-class AWormPawn;
-class ABoardNode;
-class ABoardPawn;
+class ACreaturePawn;
 
 /**
- * Tour ennemi : la statue avance d'une case vers le joueur,
- * puis l'état attend la fin de son animation avant de Finish().
+ * Tour ennemi : TOUTES les Créatures jouent en même temps.
+ * L'état les lance toutes, puis attend que la dernière ait diffusé OnTurnFinished avant de Finish().
+ * Il ne sait rien de ce que fait chaque Créature (Patrol, détection, Chase) : c'est elle qui décide.
  */
 UCLASS()
 class PLAGUETALEGO_API UEnemyTurnState : public UGameFlowState
@@ -24,16 +23,18 @@ public:
 	virtual void Exit() override;
 
 private:
-	AWormPawn* FindWorm() const;
-	
-	ABoardNode* FindNextStep(const AWormPawn* InStatue) const;
-	
-	//    Renvoie false si le Board refuse 
-	bool MoveWorm(ABoardNode* TargetNode);
-	
 	UFUNCTION()
-	void HandleStatueMoveFinished(ABoardPawn* MovedPawn);
+	void HandleCreatureTurnFinished(ACreaturePawn* Creature);
 	
+	// Toutes les Créatures du niveau (abonnées pendant le tour)
 	UPROPERTY()
-	TObjectPtr<AWormPawn> Statue;
+	TArray<TObjectPtr<ACreaturePawn>> Creatures;
+
+	// Celles qui n'ont pas encore fini leur tour
+	UPROPERTY()
+	TArray<TObjectPtr<ACreaturePawn>> PendingCreatures;
+
+	// Vrai pendant le lancement : une Créature qui finit tout de suite ne doit pas terminer l'état
+	// avant que les autres aient été lancées
+	bool bStarting = false;
 };

@@ -9,6 +9,11 @@
 class APlayerPawn;
 class UBoardSubsystem;
 class ABoardItemPickup;
+class ACreaturePawn;
+class ACreatureSpawnPoint;
+class ABoardNode;
+class ACreaturePathVisual;
+class ABoard;
 struct FBoardCell;
 struct FBoardEntityPlacement;
 struct FBoardItemPlacement;
@@ -35,6 +40,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Board", meta = (ToolTip = "Actor class used to show items placed on cells."))
 	TSubclassOf<ABoardItemPickup> ItemPickupClass;
 
+	// Classe du point de spawn des Créatures. Remplaçable par un BP enfant (animation…).
+	UPROPERTY(EditDefaultsOnly, Category = "Board", meta = (ToolTip = "Actor class used to show the spawn point of each creature."))
+	TSubclassOf<ACreatureSpawnPoint> CreatureSpawnPointClass;
+
+	// Classe du visuel du trajet des Créatures. Remplaçable par un BP enfant.
+	UPROPERTY(EditDefaultsOnly, Category = "Board", meta = (ToolTip = "Actor class used to show the path and detection points of each creature."))
+	TSubclassOf<ACreaturePathVisual> CreaturePathVisualClass;
+
 private:
 	// Parcourt les cases du layout et crée chaque entité de départ sur sa case
 	void SpawnBoardEntities();
@@ -44,6 +57,12 @@ private:
 
 	// Crée le visuel d'un objet posé sur une case
 	void SpawnItemPickup(const FBoardCell& Cell, const FBoardItemPlacement& Placement, UBoardSubsystem& BoardSubsystem);
+
+	// Crée le point de spawn visible d'une Créature sur sa case, et les relie
+	void SpawnCreatureSpawnPoint(ACreaturePawn& Creature, ABoardNode& Node);
+
+	// Crée le visuel du trajet d'une Créature (cubes du trajet et des points de détection)
+	void SpawnCreaturePathVisual(ACreaturePawn& Creature, const ABoard& Board);
 	
 	// Le pion joueur créé au démarrage
 	UPROPERTY()
