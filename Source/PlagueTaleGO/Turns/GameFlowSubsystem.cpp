@@ -17,6 +17,8 @@
 #include "PlagueTaleGO/Level/Definitions/BoardItemType.h"
 #include "PlagueTaleGO/Audio/AudioTags.h"
 #include "PlagueTaleGO/Audio/BoardAudioSubsystem.h"
+#include "EngineUtils.h"
+#include "PlagueTaleGO/Entities/Creature/CreaturePawn.h"
 // Include complet : convertir UBoardNodeType* en UBoardDefinition* (contexte audio) exige la classe complète
 #include "PlagueTaleGO/Level/Definitions/BoardNodeType.h"
 
@@ -162,6 +164,12 @@ TSubclassOf<UGameFlowState> UGameFlowSubsystem::DecideNextState() const
 
 	if (CurrentState->IsA<UPlayerMoveState>())
 	{
+		// Le joueur s'est déplacé sur la tête d'une Créature : défaite, avant même la victoire
+		if (IsPlayerCaught())
+		{
+			return UDefeatState::StaticClass();
+		}
+		
 		const UBoardSubsystem* Board = GetBoard();
 		if (Board && PlayerPawn && Board->IsExit(PlayerPawn->GetCurrentNode()))
 		{
@@ -247,6 +255,20 @@ TSubclassOf<UGameFlowState> UGameFlowSubsystem::StartOfPlayerTurn() const
 
 bool UGameFlowSubsystem::IsPlayerCaught() const
 {
+	const ABoardNode* PlayerNode = PlayerPawn ? PlayerPawn->GetCurrentNode() : nullptr;
+	if (!PlayerNode)
+	{
+		return false;
+	}
+
+	// Le joueur partage sa case avec la tête d'une Créature active
+	for (TActorIterator<ACreaturePawn> It(GetWorld()); It; ++It)
+	{
+		if (It->IsActive() && It->GetCurrentNode() == PlayerNode)
+		{
+			return true;
+		}
+	}
 	return false;
 }
 

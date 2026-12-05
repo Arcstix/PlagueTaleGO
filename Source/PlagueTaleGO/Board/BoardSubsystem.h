@@ -47,6 +47,17 @@ struct FNodeArtefact
 	bool bUnlimited = false;
 };
 
+// Sources qui bloquent une case (point de spawn, corps de Créature…).
+// Pointeurs faibles : une source détruite ne bloque plus, sans appel explicite.
+USTRUCT()
+struct FNodeBlockers
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TArray<TWeakObjectPtr<UObject>> Sources;
+};
+
 /**
  * Seule autorité sur le plateau en jeu : graphe (cases ABoardNode + liens explicites
  * du layout du ABoard), occupation des cases et validation des déplacements.
@@ -121,6 +132,15 @@ public:
 	TArray<ABoardNode*> FindPath(ABoardNode* From, ABoardNode* To, bool bAvoidOccupied = false) const;
 
 	/**
+	 * Chemin le plus court de From à To avec A* (heuristique de Manhattan sur la grille).
+	 * Même contrat que FindPath : liens, cases bloquées (IsNodeBlocked) et, si bAvoidOccupied, cases occupées
+	 * (sauf l'arrivée) ; Path[0] = prochain pas ; vide = pas de chemin (ou From == To).
+	 * Explore moins de cases que le parcours en largeur, et permettra plus tard un coût différent par case.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Board")
+	TArray<ABoardNode*> FindPathAStar(ABoardNode* From, ABoardNode* To, bool bAvoidOccupied = false) const;
+	
+	/**
 	 * Cases dans une direction en croix à partir de Origin (Origin non comprise), SANS tenir compte des liens.
 	 * Range = nombre de coordonnées parcourues : une coordonnée sans case compte quand même
 	 * (un trou ne fait pas gagner de distance).
@@ -146,6 +166,25 @@ public:
 	// Prend l'objet de la case : renvoie son type et retire une utilisation (sauf si illimité).
 	// À zéro, le visuel est détruit et la case redevient normale. nullptr s'il n'y a pas d'objet.
 	UBoardItemType* ConsumeItemAt(ABoardNode* Node);
+
+	// --- Bloqueurs de case ---
+
+	// Bloque Node tant que Source existe. Plusieurs sources peuvent bloquer la même case.
+	void AddNodeBlocker(ABoardNode* Node, UObject* Source);
+
+	// Retire le blocage de Source sur Node (les autres sources restent)
+	void RemoveNodeBlocker(ABoardNode* Node, UObject* Source);
+
+	// Retire tous les blocages posés par Source (ex. corps d'une Créature retirée)
+	void RemoveAllBlockersFrom(UObject* Source);
+
+	// Vrai si au moins une source encore vivante bloque la case
+	UFUNCTION(BlueprintPure, Category = "Board")
+	bool HasNodeBlocker(const ABoardNode* Node) const;
+
+	// Case infranchissable : son type la bloque (Board.Node.Blocked) ou un bloqueur est posé dessus
+	UFUNCTION(BlueprintPure, Category = "Board")
+	bool IsNodeBlocked(const ABoardNode* Node) const;
 	
 private:
 	// Seul endroit qui change la position d'un pion : met à jour
@@ -167,4 +206,8 @@ private:
 	// Objets posés sur les cases (une entrée par case qui donne encore un objet)
 	UPROPERTY()
 	TMap<TObjectPtr<ABoardNode>, FNodeArtefact> NodeItems;
+
+	// Bloqueurs posés sur les cases (une entrée par case bloquée)
+	UPROPERTY()
+	TMap<TObjectPtr<ABoardNode>, FNodeBlockers> NodeBlockers;
 };
