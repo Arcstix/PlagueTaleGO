@@ -19,6 +19,8 @@
 #include "PlagueTaleGO/Items/BoardItemPickup.h"
 #include "PlagueTaleGO/Level/Definitions/BoardItemType.h"
 #include "PlagueTaleGO/UI/BoardHUD.h"
+#include "PlagueTaleGO/Board/ExitDoor.h"
+#include "PlagueTaleGO/Board/ExitNodeSettings.h"
 
 ABoardGameMode::ABoardGameMode()
 {
@@ -26,6 +28,7 @@ ABoardGameMode::ABoardGameMode()
 	ItemPickupClass = ABoardItemPickup::StaticClass();
 	CreatureSpawnPointClass = ACreatureSpawnPoint::StaticClass();
 	CreaturePathVisualClass = ACreaturePathVisual::StaticClass();
+	ExitDoorClass = AExitDoor::StaticClass();
 	HUDClass = ABoardHUD::StaticClass();
 }
 
@@ -58,6 +61,8 @@ void ABoardGameMode::SpawnBoardEntities()
 	}
 
 	PlayerPawn = nullptr;
+	SpawnPoints.Reset();
+	ExitDoors.Reset();
 
 	UBoardSubsystem* BoardSubsystem = World->GetSubsystem<UBoardSubsystem>();
 	const ABoard* Board = BoardSubsystem ? BoardSubsystem->GetBoard() : nullptr;
@@ -79,6 +84,12 @@ void ABoardGameMode::SpawnBoardEntities()
 		{
 			SpawnItemPickup(Cell, Placement, *BoardSubsystem);
 		}
+	}
+
+	// Un niveau avec une Créature a des portes sur ses sorties, ouvertes par les spawns neutralisés
+	if (SpawnPoints.Num() > 0)
+	{
+		SpawnExitDoors(*Board, *BoardSubsystem);
 	}
 
 	if (!PlayerPawn)
@@ -230,6 +241,9 @@ void ABoardGameMode::SpawnCreatureSpawnPoint(ACreaturePawn& Creature, ABoardNode
 	SpawnPoint->Setup(&Creature, &Node);
 	Creature.SetSpawn(SpawnPoint, &Node);
 
+	SpawnPoints.Add(SpawnPoint);
+	SpawnPoint->OnNeutralized.AddDynamic(this, &ABoardGameMode::HandleSpawnPointNeutralized);
+
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[GameMode] Point de spawn de %s posé sur %s"),
 		*GetNameSafe(&Creature), *GetNameSafe(&Node));
 }
@@ -256,4 +270,60 @@ void ABoardGameMode::SpawnCreaturePathVisual(ACreaturePawn& Creature, const ABoa
 
 	PathVisual->Setup(&Creature, &Board);
 	Creature.SetPathVisual(PathVisual);
+}
+
+void ABoardGameMode::SpawnExitDoors(const ABoard& Board, UBoardSubsystem& BoardSubsystem)
+{
+	UWorld* World = GetWorld();
+	if (!World || !ExitDoorClass)
+	{
+		return;
+	}
+
+	for (const FBoardCell& Cell : Board.GetLayout().Cells)
+	{
+		ABoardNode* Node = BoardSubsystem.GetNodeAt(Cell.Coord);
+		if (!Node || !BoardSubsystem.IsExit(Node))
+		{
+			continue;
+		}
+
+		// Côté de la porte : réglage de la case (Board Editor), Nord par défaut
+		const UExitNodeSettings* Settings = Cast<UExitNodeSettings>(Cell.NodeSettings.Get());
+		const EBoardDirection Side = Settings ? Settings->DoorSide : EBoardDirection::North;
+
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AExitDoor* Door = World->SpawnActor<AExitDoor>(ExitDoorClass, Node->GetActorLocation(), FRotator::ZeroRotator, Params);
+		if (!Door)
+		{
+			continue;
+		}
+
+		Door->Setup(Node, Side, Board.CellSize);
+		ExitDoors.Add(Door);
+
+		UE_LOG(LogPlagueTaleGO, Log, TEXT("[GameMode] Porte posée sur la sortie %s (côté %s)."),
+			*GetNameSafe(Node), *UEnum::GetValueAsString(Side));
+	}
+}
+
+void ABoardGameMode::HandleSpawnPointNeutralized(ACreatureSpawnPoint* SpawnPoint)
+{
+	for (const ACreatureSpawnPoint* Point : SpawnPoints)
+	{
+		if (Point && !Point->IsNeutralized())
+		{
+			return;   // il reste un point de spawn actif : la sortie reste fermée
+		}
+	}
+
+	UE_LOG(LogPlagueTaleGO, Log, TEXT("[GameMode] Tous les points de spawn sont neutralisés : ouverture des sorties."));
+	for (AExitDoor* Door : ExitDoors)
+	{
+		if (Door)
+		{
+			Door->Open();
+		}
+	}
 }

@@ -97,6 +97,11 @@ class PLAGUETALEGO_API UCreatureEntityType : public UBoardEntityType
 		ToolTip = "Scale of the spawn point mesh."))
 	FVector SpawnPointScale = FVector::OneVector;
 
+	// Matériau du point de spawn une fois éclairé par le LightArtefact (vide = pas de changement)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Material of the spawn point once lit by the LightArtefact: the creature will never come back. Empty = no change."))
+	TObjectPtr<UMaterialInterface> SpawnPointNeutralizedMaterial;
+	
 	// Matériau des cubes du trajet (gris transparent)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
 		ToolTip = "Material of the path cubes (translucent grey). One cube covers each path cell."))

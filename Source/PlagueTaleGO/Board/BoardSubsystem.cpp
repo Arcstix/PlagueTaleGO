@@ -11,6 +11,7 @@
 #include "PlagueTaleGO/Items/BoardItemPickup.h"
 #include "PlagueTaleGO/Level/Definitions/BoardItemType.h"
 #include "HAL/IConsoleManager.h"
+#include "PlagueTaleGO/Board/BoardLightReceiver.h"
 
 void UBoardSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
@@ -552,6 +553,48 @@ bool UBoardSubsystem::HasNodeBlocker(const ABoardNode* Node) const
 bool UBoardSubsystem::IsNodeBlocked(const ABoardNode* Node) const
 {
 	return Node && (Node->IsBlocked() || HasNodeBlocker(Node));
+}
+
+// ---------------------------------------------------------------------------
+// Récepteurs de lumière
+// ---------------------------------------------------------------------------
+void UBoardSubsystem::RegisterLightReceiver(ABoardNode* Node, UObject* Receiver)
+{
+	if (!Node || !Receiver || !Receiver->Implements<UBoardLightReceiver>())
+	{
+		return;
+	}
+	LightReceivers.FindOrAdd(Node).Receivers.AddUnique(Receiver);
+}
+
+TArray<UObject*> UBoardSubsystem::GetLightReceiversAt(const ABoardNode* Node) const
+{
+	TArray<UObject*> Result;
+
+	// 1. Les pions qui occupent la case (la tête d'une Créature, pas son corps : le corps n'occupe rien)
+	if (const FNodeOccupants* Occupants = Occupancy.Find(Node))
+	{
+		for (ABoardPawn* Pawn : Occupants->Entities)
+		{
+			if (Pawn && Pawn->Implements<UBoardLightReceiver>())
+			{
+				Result.Add(Pawn);
+			}
+		}
+	}
+
+	// 2. Les récepteurs enregistrés, encore vivants
+	if (const FNodeLightReceivers* Registered = LightReceivers.Find(Node))
+	{
+		for (const TWeakObjectPtr<UObject>& Receiver : Registered->Receivers)
+		{
+			if (Receiver.IsValid())
+			{
+				Result.AddUnique(Receiver.Get());
+			}
+		}
+	}
+	return Result;
 }
 
 // ---------------------------------------------------------------------------

@@ -4,12 +4,15 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "PlagueTaleGO/Board/BoardLightReceiver.h"
 #include "CreatureSpawnPoint.generated.h"
 
 class UStaticMeshComponent;
 class ACreaturePawn;
 class ABoardNode;
 class UCreatureEntityType;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSpawnPointNeutralized, ACreatureSpawnPoint*, SpawnPoint);
 
 /**
  * Point de spawn visible d'une Créature, créé par le GameMode sur la case de spawn.
@@ -19,7 +22,7 @@ class UCreatureEntityType;
  * Le mesh et l'échelle viennent du Data Asset de la Créature ; un BP enfant peut ajouter une animation.
  */
 UCLASS()
-class PLAGUETALEGO_API ACreatureSpawnPoint : public AActor
+class PLAGUETALEGO_API ACreatureSpawnPoint : public AActor, public IBoardLightReceiver
 {
 	GENERATED_BODY()
 
@@ -36,6 +39,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Creature")
 	ABoardNode* GetNode() const { return Node; }
 
+	// Éclairé par le LightArtefact : neutralisé, sa Créature ne réapparaîtra plus
+	virtual void OnLitByArtefact(UBoardItem* Item, ABoardNode* InNode) override;
+
+	UFUNCTION(BlueprintPure, Category = "Creature")
+	bool IsNeutralized() const { return bNeutralized; }
+
+	// Diffusé une seule fois, quand le point est neutralisé (sortie, sons, effets…)
+	UPROPERTY(BlueprintAssignable, Category = "Creature")
+	FOnSpawnPointNeutralized OnNeutralized;
+
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "Creature")
 	TObjectPtr<UStaticMeshComponent> Mesh;
@@ -44,6 +57,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Creature", meta = (ToolTip = "Height of the spawn point above the cell center (cm)."))
 	float HeightOffset = 5.f;
 
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	bool bNeutralized = false;
+	
 	// --- État (debug) ---
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
