@@ -9,10 +9,17 @@
 
 class UStaticMeshComponent;
 class ABoardNode;
+struct FBoardLayout;
+
+struct FExitDoorPlacement
+{
+	FIntPoint ExitCoord = FIntPoint::ZeroValue;
+	EBoardDirection Side = EBoardDirection::North;
+};
 
 /**
  * Porte d'une case de sortie, créée par le GameMode dans les niveaux avec une Créature.
- * Posée en face de la case (décalée du côté DoorSide), elle bloque la sortie avec un bloqueur de case.
+ * Une porte par lien de la sortie, posée sur le bord de ce lien : chacune bloque la sortie avec un bloqueur de case.
  * Open() retire le bloqueur et l'enfonce dans le sol. Pas de collision : le clic atteint les cases.
  * Le mesh, la taille et l'animation se règlent dans un BP enfant.
  */
@@ -26,7 +33,13 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
-	// Place la porte en face de la case de sortie, du côté Side, et bloque la case
+	// Règle de placement, en données pures : partagée par le GameMode et l'aperçu du Board Editor
+	static TArray<FExitDoorPlacement> ComputePlacements(const FBoardLayout& Layout);
+
+	// Seuls les niveaux avec une Créature ont des portes
+	static bool LayoutHasCreature(const FBoardLayout& Layout);
+
+	// Place la porte sur le bord Side de la case de sortie et bloque la case
 	void Setup(ABoardNode* InExitNode, EBoardDirection Side, float CellSize);
 
 	// Débloque la sortie et enfonce la porte dans le sol
