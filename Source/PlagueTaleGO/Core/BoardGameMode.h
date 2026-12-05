@@ -14,6 +14,7 @@ class ACreatureSpawnPoint;
 class ABoardNode;
 class ACreaturePathVisual;
 class ABoard;
+class AExitDoor;
 struct FBoardCell;
 struct FBoardEntityPlacement;
 struct FBoardItemPlacement;
@@ -48,6 +49,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Board", meta = (ToolTip = "Actor class used to show the path and detection points of each creature."))
 	TSubclassOf<ACreaturePathVisual> CreaturePathVisualClass;
 
+	// Classe de la porte des sorties (niveaux avec une Créature). Remplaçable par un BP enfant (mesh, animation).
+	UPROPERTY(EditDefaultsOnly, Category = "Board", meta = (ToolTip = "Actor class of the door that blocks each exit until every creature spawn point is lit."))
+	TSubclassOf<AExitDoor> ExitDoorClass;
+
 private:
 	// Parcourt les cases du layout et crée chaque entité de départ sur sa case
 	void SpawnBoardEntities();
@@ -63,6 +68,19 @@ private:
 
 	// Crée le visuel du trajet d'une Créature (cubes du trajet et des points de détection)
 	void SpawnCreaturePathVisual(ACreaturePawn& Creature, const ABoard& Board);
+
+	// Pose une porte sur chaque sortie (appelé seulement s'il y a au moins un point de spawn)
+	void SpawnExitDoors(const ABoard& Board, UBoardSubsystem& BoardSubsystem);
+
+	// Un point de spawn vient d'être neutralisé : si c'était le dernier, les portes s'ouvrent
+	UFUNCTION()
+	void HandleSpawnPointNeutralized(ACreatureSpawnPoint* SpawnPoint);
+
+	UPROPERTY()
+	TArray<TObjectPtr<ACreatureSpawnPoint>> SpawnPoints;
+
+	UPROPERTY()
+	TArray<TObjectPtr<AExitDoor>> ExitDoors;
 	
 	// Le pion joueur créé au démarrage
 	UPROPERTY()

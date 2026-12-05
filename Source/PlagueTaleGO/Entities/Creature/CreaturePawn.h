@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "PlagueTaleGO/Entities/ABoardPawn.h"
 #include "CreatureTypes.h"
+#include "PlagueTaleGO/Board/BoardLightReceiver.h"
 #include "CreaturePawn.generated.h"
 
 class UCreatureEntityType;
@@ -23,7 +24,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCreatureTurnFinished, ACreaturePa
  * Pour l'instant : pion sans comportement, déplacé par UEnemyTurnState.
  */
 UCLASS()
-class PLAGUETALEGO_API ACreaturePawn : public ABoardPawn
+class PLAGUETALEGO_API ACreaturePawn : public ABoardPawn, public IBoardLightReceiver
 {
 	GENERATED_BODY()
 
@@ -55,6 +56,11 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Creature")
 	ECreatureMode GetMode() const { return Mode; }
+
+	// Son point de spawn a été éclairé : elle ne réapparaîtra plus jamais
+	void NeutralizeSpawn();
+
+	bool IsSpawnNeutralized() const { return bSpawnNeutralized; }
 	
 	// UI, sons, effets…
 	UPROPERTY(BlueprintAssignable, Category = "Creature")
@@ -127,6 +133,9 @@ public:
 
 	// Cible choisie par la dernière détection (case du joueur ou de la trace), nullptr si aucune
 	ABoardNode* GetChaseTarget() const { return ChaseTarget; }
+
+	// Éclairée sur sa tête par le LightArtefact : retirée (réapparition selon le Data Asset)
+	virtual void OnLitByArtefact(UBoardItem* Item, ABoardNode* Node) override;
 	
 protected:
 	virtual void BeginPlay() override;
@@ -192,6 +201,9 @@ protected:
 	// Faux : en route vers la cible (A*). Vrai : arrivée, elle remonte la trace jusqu'au joueur.
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
 	bool bFollowingTrail = false;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	bool bSpawnNeutralized = false;
 
 	// Nombre de pas autorisés ce tour (tâche 11 : vitesse de Patrol, tâche 14 : vitesse de Chase)
 	virtual int32 GetStepsThisTurn() const;

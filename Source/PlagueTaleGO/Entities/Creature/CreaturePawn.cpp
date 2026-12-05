@@ -52,8 +52,13 @@ void ACreaturePawn::Spawn()
 	}
 
 	ClearBody();          // par sécurité : une Créature qui réapparaît a toujours un corps vide
+
+	// Repart du début du trajet, sans détection ni poursuite en cours
 	PathIndex = 0;
 	Mode = ECreatureMode::Patrol;
+	DetectionTurnsLeft = 0;
+	DetectionCenter = nullptr;
+	bDetectingFromChase = false;
 	ChaseTarget = nullptr;
 	bChaseTargetIsPlayer = false;
 	bFollowingTrail = false;
@@ -109,6 +114,12 @@ void ACreaturePawn::Remove(ECreatureRemovalReason Reason)
 		break;
 	}
 
+	// Spawn neutralisé : plus jamais de réapparition, quelle que soit la raison
+	if (bSpawnNeutralized)
+	{
+		bRespawn = false;
+	}
+
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s retirée (%s) : %s"), *GetName(),
 		*UEnum::GetValueAsString(Reason),
 		bRespawn ? *FString::Printf(TEXT("réapparaît dans %d tour(s)"), Delay + 1) : TEXT("ne reviendra plus"));
@@ -147,6 +158,19 @@ void ACreaturePawn::SetLifeState(ECreatureLifeState NewState)
 	}
 	LifeState = NewState;
 	OnLifeStateChanged.Broadcast(this, LifeState);
+}
+
+void ACreaturePawn::NeutralizeSpawn()
+{
+	bSpawnNeutralized = true;
+
+	// Déjà retirée et en attente : elle ne reviendra pas
+	if (LifeState == ECreatureLifeState::Waiting)
+	{
+		UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s : spawn neutralisé pendant l'attente, ne reviendra plus."), *GetName());
+		SetLifeState(ECreatureLifeState::Gone);
+	}
+	// Active : elle continue, et passera en Gone à son prochain retrait (voir Remove)
 }
 
 void ACreaturePawn::DebugRemoveEndOfPath()
@@ -254,6 +278,18 @@ TArray<ABoardNode*> ACreaturePawn::GetDetectionNodes(const ABoardNode* Center, E
 		Nodes.Append(Board->GetNodesInDirection(Center, Direction, Type->DetectionRange, Type->bDetectionStopsAtGap));
 	}
 	return Nodes;
+}
+
+void ACreaturePawn::OnLitByArtefact(UBoardItem* Item, ABoardNode* Node)
+{
+	// Seule la tête compte : elle seule occupe une case (le corps ne fait que bloquer)
+	if (!IsActive() || Node != GetCurrentNode())
+	{
+		return;
+	}
+
+	//UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s : tête éclairée par %s."), *GetName(), *GetNameSafe(Item));
+	Remove(ECreatureRemovalReason::LitByArtefact);
 }
 
 void ACreaturePawn::BeginPlay()

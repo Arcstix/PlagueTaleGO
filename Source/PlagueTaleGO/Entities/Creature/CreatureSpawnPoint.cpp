@@ -29,6 +29,8 @@ void ACreatureSpawnPoint::Setup(ACreaturePawn* InCreature, ABoardNode* InNode)
 	if (UBoardSubsystem* Board = GetWorld() ? GetWorld()->GetSubsystem<UBoardSubsystem>() : nullptr)
 	{
 		Board->AddNodeBlocker(Node, this);
+		// Le LightArtefact doit pouvoir l'éclairer : il n'occupe pas sa case, il s'enregistre
+		Board->RegisterLightReceiver(Node, this);
 	}
 
 	const UCreatureEntityType* Type = Creature ? Creature->GetCreatureType() : nullptr;
@@ -48,5 +50,27 @@ void ACreatureSpawnPoint::Setup(ACreaturePawn* InCreature, ABoardNode* InNode)
 
 	// Surélève légèrement le visuel au-dessus de la case
 	AddActorWorldOffset(FVector(0.f, 0.f, HeightOffset));
+}
+
+void ACreatureSpawnPoint::OnLitByArtefact(UBoardItem* Item, ABoardNode* InNode)
+{
+	if (bNeutralized)
+	{
+		return;
+	}
+	bNeutralized = true;
+
+	// Nouveau visuel : le joueur voit que la Créature ne reviendra plus
+	const UCreatureEntityType* Type = Creature ? Creature->GetCreatureType() : nullptr;
+	if (Type && Type->SpawnPointNeutralizedMaterial && Mesh)
+	{
+		Mesh->SetMaterial(0, Type->SpawnPointNeutralizedMaterial);
+	}
+
+	if (Creature)
+	{
+		Creature->NeutralizeSpawn();
+	}
+	OnNeutralized.Broadcast(this);
 }
 

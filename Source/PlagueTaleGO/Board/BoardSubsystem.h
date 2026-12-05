@@ -58,6 +58,17 @@ struct FNodeBlockers
 	TArray<TWeakObjectPtr<UObject>> Sources;
 };
 
+// Récepteurs de lumière posés sur une case sans l'occuper (point de spawn…).
+// Pointeurs faibles : un récepteur détruit disparaît de la liste sans appel explicite.
+USTRUCT()
+struct FNodeLightReceivers
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TArray<TWeakObjectPtr<UObject>> Receivers;
+};
+
 /**
  * Seule autorité sur le plateau en jeu : graphe (cases ABoardNode + liens explicites
  * du layout du ABoard), occupation des cases et validation des déplacements.
@@ -185,6 +196,14 @@ public:
 	// Case infranchissable : son type la bloque (Board.Node.Blocked) ou un bloqueur est posé dessus
 	UFUNCTION(BlueprintPure, Category = "Board")
 	bool IsNodeBlocked(const ABoardNode* Node) const;
+
+	// --- Récepteurs de lumière ---
+
+	// Enregistre un récepteur fixe sur une case (Receiver doit implémenter IBoardLightReceiver)
+	void RegisterLightReceiver(ABoardNode* Node, UObject* Receiver);
+
+	// Tous les récepteurs d'une case : pions qui l'occupent et qui implémentent l'interface, puis récepteurs enregistrés
+	TArray<UObject*> GetLightReceiversAt(const ABoardNode* Node) const;
 	
 private:
 	// Seul endroit qui change la position d'un pion : met à jour
@@ -210,4 +229,7 @@ private:
 	// Bloqueurs posés sur les cases (une entrée par case bloquée)
 	UPROPERTY()
 	TMap<TObjectPtr<ABoardNode>, FNodeBlockers> NodeBlockers;
+
+	UPROPERTY()
+	TMap<TObjectPtr<ABoardNode>, FNodeLightReceivers> LightReceivers;
 };
