@@ -20,7 +20,6 @@
 #include "PlagueTaleGO/Level/Definitions/BoardItemType.h"
 #include "PlagueTaleGO/UI/BoardHUD.h"
 #include "PlagueTaleGO/Board/ExitDoor.h"
-#include "PlagueTaleGO/Board/ExitNodeSettings.h"
 
 ABoardGameMode::ABoardGameMode()
 {
@@ -280,17 +279,13 @@ void ABoardGameMode::SpawnExitDoors(const ABoard& Board, UBoardSubsystem& BoardS
 		return;
 	}
 
-	for (const FBoardCell& Cell : Board.GetLayout().Cells)
+	for (const FExitDoorPlacement& Placement : AExitDoor::ComputePlacements(Board.GetLayout()))
 	{
-		ABoardNode* Node = BoardSubsystem.GetNodeAt(Cell.Coord);
-		if (!Node || !BoardSubsystem.IsExit(Node))
+		ABoardNode* Node = BoardSubsystem.GetNodeAt(Placement.ExitCoord);
+		if (!Node)
 		{
 			continue;
 		}
-
-		// Côté de la porte : réglage de la case (Board Editor), Nord par défaut
-		const UExitNodeSettings* Settings = Cast<UExitNodeSettings>(Cell.NodeSettings.Get());
-		const EBoardDirection Side = Settings ? Settings->DoorSide : EBoardDirection::North;
 
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -300,11 +295,11 @@ void ABoardGameMode::SpawnExitDoors(const ABoard& Board, UBoardSubsystem& BoardS
 			continue;
 		}
 
-		Door->Setup(Node, Side, Board.CellSize);
+		Door->Setup(Node, Placement.Side, Board.CellSize);
 		ExitDoors.Add(Door);
 
 		UE_LOG(LogPlagueTaleGO, Log, TEXT("[GameMode] Porte posée sur la sortie %s (côté %s)."),
-			*GetNameSafe(Node), *UEnum::GetValueAsString(Side));
+			*GetNameSafe(Node), *UEnum::GetValueAsString(Placement.Side));
 	}
 }
 

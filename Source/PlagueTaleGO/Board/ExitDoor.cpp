@@ -9,6 +9,11 @@
 #include "PlagueTaleGO/PlagueTaleGO.h"
 #include "PlagueTaleGO/Board/BoardNode.h"
 #include "PlagueTaleGO/Board/BoardSubsystem.h"
+#include "PlagueTaleGO/Board/BoardTags.h"
+#include "PlagueTaleGO/Entities/Creature/CreaturePawn.h"
+#include "PlagueTaleGO/Level/BoardLayout.h"
+#include "PlagueTaleGO/Level/Definitions/BoardEntityType.h"
+#include "PlagueTaleGO/Level/Definitions/BoardNodeType.h"
 
 AExitDoor::AExitDoor()
 {
@@ -26,6 +31,43 @@ AExitDoor::AExitDoor()
 		Mesh->SetStaticMesh(CubeMesh.Object);
 	}
 	Mesh->SetRelativeScale3D(FVector(0.2f, 1.8f, 2.f));
+}
+
+TArray<FExitDoorPlacement> AExitDoor::ComputePlacements(const FBoardLayout& Layout)
+{
+	TArray<FExitDoorPlacement> Placements;
+	for (const FBoardCell& Cell : Layout.Cells)
+	{
+		if (!Cell.NodeType || !Cell.NodeType->HasBehavior(BoardTags::Node_Exit))
+		{
+			continue;
+		}
+
+		for (uint8 Index = 0; Index < 4; ++Index)
+		{
+			const EBoardDirection Side = static_cast<EBoardDirection>(Index);
+			if (Layout.HasLink(Cell.Coord, Cell.Coord + BoardDirection::ToGridOffset(Side)))
+			{
+				Placements.Add(FExitDoorPlacement{ Cell.Coord, Side });
+			}
+		}
+	}
+	return Placements;
+}
+
+bool AExitDoor::LayoutHasCreature(const FBoardLayout& Layout)
+{
+	for (const FBoardCell& Cell : Layout.Cells)
+	{
+		for (const FBoardEntityPlacement& Entity : Cell.Entities)
+		{
+			if (Entity.Type && Entity.Type->PawnClass && Entity.Type->PawnClass->IsChildOf(ACreaturePawn::StaticClass()))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
 }
 
 void AExitDoor::Setup(ABoardNode* InExitNode, EBoardDirection Side, float CellSize)

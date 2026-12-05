@@ -69,7 +69,7 @@ private:
 	// Crée le visuel du trajet d'une Créature (cubes du trajet et des points de détection)
 	void SpawnCreaturePathVisual(ACreaturePawn& Creature, const ABoard& Board);
 
-	// Pose une porte sur chaque sortie (appelé seulement s'il y a au moins un point de spawn)
+	// Pose une porte sur chaque lien des sorties (appelé seulement s'il y a au moins un point de spawn)
 	void SpawnExitDoors(const ABoard& Board, UBoardSubsystem& BoardSubsystem);
 
 	// Un point de spawn vient d'être neutralisé : si c'était le dernier, les portes s'ouvrent

@@ -13,7 +13,8 @@ BlueDust/               Poussière bleue : UBlueDustTrailComponent (traces du jo
                         ABlueDustVisual (segment Niagara). Documenté dans BlueDust/CLAUDE.md
 Board/                  Plateau : ABoard (grille, porte le layout, traits des liens), ABoardNode (case générée),
                         UBoardSubsystem (graphe, occupation, validation des déplacements, FindPath),
-                        BoardTypes.h (FBoardLink, EBoardDirection), BoardTags.h (Gameplay Tags Board.Node.*)
+                        BoardTypes.h (FBoardLink, EBoardDirection), BoardTags.h (Gameplay Tags Board.Node.*),
+                        AExitDoor (porte des sorties, niveaux avec une Créature : une par lien, placement automatique)
 Level/                  Données du Level Editor : FBoardLayout, définitions (Data Assets), réglages, validation.
                         Documenté dans /Source/PlagueTaleGOEditor/CLAUDE.md
 Turns/                  Déroulé de la partie : UGameFlowSubsystem (chef d'orchestre), UGameFlowState (base),
