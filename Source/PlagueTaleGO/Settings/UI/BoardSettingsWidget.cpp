@@ -3,7 +3,9 @@
 #include "PlagueTaleGO/Audio/BoardAudioSettings.h"
 #include "PlagueTaleGO/Audio/BoardAudioSubsystem.h"
 #include "PlagueTaleGO/UI/MenuButtonWidget.h"
+#include "PlagueTaleGO/UI/MenuComboBoxWidget.h"
 #include "PlagueTaleGO/UI/MenuOptionWidget.h"
+#include "PlagueTaleGO/UI/MenuSliderWidget.h"
 #include "Components/PanelWidget.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -24,20 +26,26 @@ namespace BoardSettings
 	}
 }
 
+UBoardSettingsWidget::UBoardSettingsWidget(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	ResolutionPresets = { FIntPoint(1920, 1080), FIntPoint(2560, 1440) };
+}
+
 void UBoardSettingsWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 
 	WindowModeOption->OnValueChanged.AddDynamic(this, &UBoardSettingsWidget::HandleWindowModeChanged);
-	ResolutionOption->OnValueChanged.AddDynamic(this, &UBoardSettingsWidget::HandleResolutionChanged);
+	ResolutionComboBox->OnSelectionChanged.AddDynamic(this, &UBoardSettingsWidget::HandleResolutionChanged);
 	BackButton->OnClicked.AddDynamic(this, &UBoardSettingsWidget::HandleBackClicked);
 
-	BuildVolumeRows();
+	BuildVolumeSliders();
 
-	TArray<UMenuNavigableWidget*> Navigable = { WindowModeOption.Get(), ResolutionOption.Get() };
-	for (UMenuOptionWidget* Row : VolumeOptions)
+	TArray<UMenuNavigableWidget*> Navigable = { WindowModeOption.Get(), ResolutionComboBox.Get() };
+	for (UMenuSliderWidget* VolumeSlider : VolumeSliders)
 	{
-		Navigable.Add(Row);
+		Navigable.Add(VolumeSlider);
 	}
 	Navigable.Add(BackButton.Get());
 	SetNavigableButtons(Navigable);
@@ -47,7 +55,7 @@ void UBoardSettingsWidget::OnScreenShown()
 {
 	Super::OnScreenShown();
 	RefreshDisplayOptions();
-	RefreshVolumeOptions();
+	RefreshVolumeSliders();
 }
 
 // ---------------------------------------------------------------------------
@@ -66,13 +74,16 @@ void UBoardSettingsWidget::RefreshDisplayOptions()
 	const int32 WindowModeIndex = WindowModes.IndexOfByKey(WindowMode);
 	WindowModeOption->SetValues(BoardSettings::GetWindowModeLabels(), WindowModeIndex != INDEX_NONE ? WindowModeIndex : WindowModes.Num() - 1);
 
-	// Résolutions de l'écran, limitées à celle du bureau (une fenêtre plus grande que l'écran serait inutilisable)
+	// Limitées à la résolution du bureau : une fenêtre plus grande que l'écran serait inutilisable
 	const FIntPoint DesktopResolution = Settings->GetDesktopResolution();
 	const FIntPoint CurrentResolution = Settings->GetScreenResolution();
-	TArray<FIntPoint> Supported;
-	UKismetSystemLibrary::GetSupportedFullscreenResolutions(Supported);
+	TArray<FIntPoint> Candidates = ResolutionPresets;
+	if (Candidates.IsEmpty())
+	{
+		UKismetSystemLibrary::GetSupportedFullscreenResolutions(Candidates);
+	}
 	Resolutions.Reset();
-	for (const FIntPoint& Resolution : Supported)
+	for (const FIntPoint& Resolution : Candidates)
 	{
 		if (Resolution.X <= DesktopResolution.X && Resolution.Y <= DesktopResolution.Y)
 		{
@@ -82,14 +93,13 @@ void UBoardSettingsWidget::RefreshDisplayOptions()
 	Resolutions.AddUnique(CurrentResolution);
 	Resolutions.Sort([](const FIntPoint& A, const FIntPoint& B) { return A.X == B.X ? A.Y < B.Y : A.X < B.X; });
 
-	TArray<FText> Labels;
+	TArray<FString> Labels;
 	for (const FIntPoint& Resolution : Resolutions)
 	{
-		Labels.Add(FText::Format(LOCTEXT("Resolution", "{0} x {1}"), FText::AsNumber(Resolution.X, &FNumberFormattingOptions::DefaultNoGrouping()),
-			FText::AsNumber(Resolution.Y, &FNumberFormattingOptions::DefaultNoGrouping())));
+		Labels.Add(FString::Printf(TEXT("%d x %d"), Resolution.X, Resolution.Y));
 	}
-	ResolutionOption->SetValues(Labels, Resolutions.IndexOfByKey(CurrentResolution));
-	ResolutionOption->SetAvailable(WindowMode != EWindowMode::WindowedFullscreen);
+	ResolutionComboBox->SetOptions(Labels, Resolutions.IndexOfByKey(CurrentResolution));
+	ResolutionComboBox->SetAvailable(WindowMode != EWindowMode::WindowedFullscreen);
 }
 
 void UBoardSettingsWidget::HandleWindowModeChanged(UMenuOptionWidget* Option, int32 NewIndex)
@@ -97,7 +107,7 @@ void UBoardSettingsWidget::HandleWindowModeChanged(UMenuOptionWidget* Option, in
 	ApplyDisplaySettings();
 }
 
-void UBoardSettingsWidget::HandleResolutionChanged(UMenuOptionWidget* Option, int32 NewIndex)
+void UBoardSettingsWidget::HandleResolutionChanged(UMenuComboBoxWidget* ComboBoxWidget, int32 NewIndex)
 {
 	ApplyDisplaySettings();
 }
@@ -107,7 +117,7 @@ void UBoardSettingsWidget::ApplyDisplaySettings()
 	UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings();
 	const TArray<EWindowMode::Type> WindowModes = BoardSettings::GetWindowModes();
 	const int32 WindowModeIndex = WindowModeOption->GetSelectedIndex();
-	if (!Settings || !WindowModes.IsValidIndex(WindowModeIndex) || !Resolutions.IsValidIndex(ResolutionOption->GetSelectedIndex()))
+	if (!Settings || !WindowModes.IsValidIndex(WindowModeIndex) || !Resolutions.IsValidIndex(ResolutionComboBox->GetSelectedIndex()))
 	{
 		return;
 	}
@@ -116,7 +126,7 @@ void UBoardSettingsWidget::ApplyDisplaySettings()
 	Settings->SetFullscreenMode(WindowMode);
 	Settings->SetScreenResolution(WindowMode == EWindowMode::WindowedFullscreen
 		? Settings->GetDesktopResolution()
-		: Resolutions[ResolutionOption->GetSelectedIndex()]);
+		: Resolutions[ResolutionComboBox->GetSelectedIndex()]);
 	// ConfirmVideoMode : ce mode devient le dernier mode validé (sinon le moteur peut revenir à l'ancien au prochain lancement).
 	// ApplySettings applique la résolution et le mode, puis sauvegarde. Sans effet en PIE (fenêtre de l'éditeur).
 	Settings->ConfirmVideoMode();
@@ -130,62 +140,55 @@ void UBoardSettingsWidget::ApplyDisplaySettings()
 // ---------------------------------------------------------------------------
 // Volumes
 // ---------------------------------------------------------------------------
-void UBoardSettingsWidget::BuildVolumeRows()
+void UBoardSettingsWidget::BuildVolumeSliders()
 {
 	VolumeList->ClearChildren();
-	VolumeOptions.Reset();
+	VolumeSliders.Reset();
 
 	const TArray<FBoardVolumeChannel>& Channels = GetDefault<UBoardAudioSettings>()->VolumeChannels;
-	if (!VolumeOptionClass)
+	if (!VolumeSliderClass)
 	{
 		if (!Channels.IsEmpty())
 		{
-			UE_LOG(LogPlagueTaleGO, Error, TEXT("[Settings] %s : Volume Option Class vide, aucune ligne de volume."), *GetNameSafe(GetClass()));
+			UE_LOG(LogPlagueTaleGO, Error, TEXT("[Settings] %s : Volume Slider Class vide, aucun slider de volume."), *GetNameSafe(GetClass()));
 		}
 		return;
 	}
 
-	TArray<FText> Values;
-	for (int32 Step = 0; Step <= VolumeSteps; ++Step)
-	{
-		Values.Add(FText::AsPercent(static_cast<float>(Step) / VolumeSteps));
-	}
-
 	for (const FBoardVolumeChannel& Channel : Channels)
 	{
-		UMenuOptionWidget* Row = CreateWidget<UMenuOptionWidget>(this, VolumeOptionClass);
-		if (!Row)
+		UMenuSliderWidget* VolumeSlider = CreateWidget<UMenuSliderWidget>(this, VolumeSliderClass);
+		if (!VolumeSlider)
 		{
 			continue;
 		}
-		Row->SetOptionId(Channel.Id);
-		Row->SetLabel(Channel.DisplayName);
-		Row->SetValues(Values, VolumeSteps);
-		Row->SetValueBarVisible(true);
-		Row->OnValueChanged.AddDynamic(this, &UBoardSettingsWidget::HandleVolumeChanged);
-		VolumeList->AddChild(Row);
-		VolumeOptions.Add(Row);
+		VolumeSlider->SetOptionId(Channel.Id);
+		VolumeSlider->SetLabel(Channel.DisplayName);
+		VolumeSlider->SetStepCount(VolumeSteps);
+		VolumeSlider->OnValueChanged.AddDynamic(this, &UBoardSettingsWidget::HandleVolumeChanged);
+		VolumeList->AddChild(VolumeSlider);
+		VolumeSliders.Add(VolumeSlider);
 	}
 }
 
-void UBoardSettingsWidget::RefreshVolumeOptions()
+void UBoardSettingsWidget::RefreshVolumeSliders()
 {
 	const UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this);
 	if (!Audio)
 	{
 		return;
 	}
-	for (UMenuOptionWidget* Row : VolumeOptions)
+	for (UMenuSliderWidget* VolumeSlider : VolumeSliders)
 	{
-		Row->SetSelectedIndex(FMath::RoundToInt(Audio->GetChannelVolume(Row->GetOptionId()) * VolumeSteps));
+		VolumeSlider->SetValue(Audio->GetChannelVolume(VolumeSlider->GetOptionId()));
 	}
 }
 
-void UBoardSettingsWidget::HandleVolumeChanged(UMenuOptionWidget* Option, int32 NewIndex)
+void UBoardSettingsWidget::HandleVolumeChanged(UMenuSliderWidget* SliderWidget, float NewValue)
 {
 	if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
 	{
-		Audio->SetChannelVolume(Option->GetOptionId(), static_cast<float>(NewIndex) / VolumeSteps);
+		Audio->SetChannelVolume(SliderWidget->GetOptionId(), NewValue);
 	}
 }
 

@@ -123,7 +123,7 @@ Un son sans Sound Class prend `SC_SFX` (classe par défaut) et suit donc Effets 
 | `Audio.Menu.LevelFocus` | `UMainMenuSubsystem::RequestFocusSelectedLevel` (rapprochement) | 2D, court | — | Branché |
 | `Audio.Menu.LevelUnfocus` | `UMainMenuSubsystem::RequestBack` (retour sur le rail) | 2D, court | — | Branché |
 | `Audio.Menu.LevelLaunch` | `UMainMenuSubsystem::RequestLaunchFocusedLevel` (début du fondu, le son baisse avec lui) | 2D, court | — | Branché |
-| `Audio.Menu.OptionChange` | `UMenuOptionWidget::Adjust` : la valeur d'une option change (volume, résolution…). Réglable par instance (`Change Sound`) | 2D, court | — | Branché, sans son |
+| `Audio.Menu.OptionChange` | `UMenuOptionWidget`, `UMenuSliderWidget` (à chaque pas, clavier ou glisser), `UMenuComboBoxWidget` : la valeur d'une ligne des paramètres change. Réglable par instance (`Change Sound`) | 2D, court | — | Branché, sans son |
 | `Audio.Menu.PauseOpen` | `ABoardHUD::OpenPauseMenu` (joué juste avant la mise en pause) | 2D, court | — | Branché, sans son |
 | `Audio.Menu.PauseClose` | `ABoardHUD::ClosePauseMenu` (retour au jeu ; pas joué en quittant le niveau depuis la pause) | 2D, court | — | Branché, sans son |
 
@@ -157,8 +157,8 @@ En PIE, console du jeu (touche **²** en AZERTY). Absentes du build Shipping.
 | `DA_AudioLibrary` | `Default Attenuation` = `ATT_Default` |
 | `PlagueTaleGO.Build.cs` | module `DeveloperSettings` (privé) |
 
-`Content/Audio/` : `DA_AudioLibrary`, `Classes/` (`SC_`), `Settings/` (`ATT_`, `SCon_`), `SFX/`, `Ambience/`, `Music/`,
-`UI/` (`SW_` Sound Wave, `MSS_` MetaSound Source). Pas de Sound Cue.
+`Content/Audio/` : `DA_AudioLibrary`, `Classes/` (`SC_`), `Settings/` (`ATT_`, `SCon_`). Sons (`SW_` Sound Wave, `MSS_`
+MetaSound Source) : `Content/Assets/Audio/` (`SFX/`, `Music/`…), cuits via les références de `DA_AudioLibrary`. Pas de Sound Cue.
 
 ## 8. Journal des décisions
 

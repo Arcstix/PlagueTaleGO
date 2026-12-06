@@ -38,8 +38,6 @@ void UMenuButtonWidget::NativeOnInitialized()
 		UE_LOG(LogPlagueTaleGO, Warning, TEXT("[UI] %s : décocher « Is Focusable » sur le Button du WBP, sinon le clavier ne fonctionne plus après un clic."), *GetNameSafe(GetClass()));
 	}
 	Button->OnClicked.AddDynamic(this, &UMenuButtonWidget::HandleButtonClicked);
-	Button->OnHovered.AddDynamic(this, &UMenuButtonWidget::HandleButtonHovered);
-	Button->OnUnhovered.AddDynamic(this, &UMenuButtonWidget::HandleButtonUnhovered);
 }
 
 void UMenuButtonWidget::Press()
@@ -56,16 +54,6 @@ void UMenuButtonWidget::Press()
 void UMenuButtonWidget::HandleButtonClicked()
 {
 	Press();
-}
-
-void UMenuButtonWidget::HandleButtonHovered()
-{
-	NotifyHovered();
-}
-
-void UMenuButtonWidget::HandleButtonUnhovered()
-{
-	NotifyUnhovered();
 }
 
 void UMenuButtonWidget::ApplyVisuals()

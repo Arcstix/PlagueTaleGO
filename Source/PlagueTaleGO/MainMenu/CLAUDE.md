@@ -3,7 +3,7 @@
 > Lire d'abord `/CLAUDE.md` (racine) puis `/Source/PlagueTaleGO/CLAUDE.md` (normes C++).
 > Ce fichier couvre la map du menu (`L_MainMenu`) : écran titre, paramètres, sélection des niveaux sur un rail,
 > rapprochement sur une zone, lancement d'un niveau.
-> Widgets génériques (bouton, ligne d'option, écran navigable) et panneau des paramètres : `UI/CLAUDE.md`.
+> Widgets génériques (bouton, option, slider, selectbox, écran navigable) et panneau des paramètres : `UI/CLAUDE.md`.
 > Le passage d'un niveau à l'autre (fondu, sauvegarde, séquence) est dans `Progression/CLAUDE.md`.
 > Branche de développement : `feature/MainMenu`.
 
@@ -32,7 +32,7 @@
 | Action | Souris | Clavier |
 |---|---|---|
 | Choisir un bouton | survol | ↑ ↓ (titre, paramètres), ← → (panneau d'infos), ZQSD / WASD aussi |
-| Changer une option (paramètres) | flèches ◀ ▶ | ← → |
+| Changer une option (paramètres) | flèches ◀ ▶, slider, selectbox | ← → |
 | Valider | clic | Entrée, Espace |
 | Retour | bouton Retour / Quitter | Échap, Retour arrière |
 | Niveau suivant / précédent | molette (1 cran = 1 niveau), flèches à l'écran | ↑ ↓ |
@@ -55,7 +55,8 @@ MainMenu/
   UI/MainMenuLevelSelectWidget    Sélection : NextLevelButton, PreviousLevelButton, BackButton?, LevelNameText?
   UI/MainMenuLevelInfoWidget      Panneau d'infos : StartButton, BackButton, LevelNumberText?, LevelNameText?, StatusText?
 UI/ et Settings/ (documentés dans UI/CLAUDE.md)
-  MenuScreenWidget, MenuNavigableWidget, MenuButtonWidget, MenuButtonStyle, MenuOptionWidget ; Settings/UI/BoardSettingsWidget (écran Settings)
+  MenuScreenWidget, MenuNavigableWidget, MenuButtonWidget, MenuButtonStyle, MenuOptionWidget, MenuSliderWidget, MenuComboBoxWidget ;
+  Settings/UI/BoardSettingsWidget (écran Settings)
 Hors des dossiers : UBoardLevelFlowSubsystem (OpenLevel, IsLevelUnlocked, ConsumeMenuReturn, fondu audio),
   UBoardLevelSequence::GetPackageName (sans préfixe PIE), AudioTags (Audio.Menu.*), UBoardSubsystem (pas d'erreur hors plateau)
 ```
@@ -119,9 +120,9 @@ UMainMenuSubsystem ─► SetScreen (seul endroit) ─► OnScreenChanged ─►
 | `Blueprints/MainMenu/BP_MainMenuHUD` | `Screen Widget Classes` : Title → `WBP_MainMenuTitle`, Settings → `WBP_Settings`, LevelSelect → `WBP_LevelSelect`, LevelFocus → `WBP_LevelInfo` (Launching : aucun, l'interface disparaît) |
 | `Blueprints/MainMenu/BP_MenuLevelRail` / `BP_MenuLevelNode` | Visuels et réglages par défaut (vitesse d'aimantation, sens du glisser…) |
 | `Input/MainMenu/` | `IA_MenuNavigate` (Axis2D, Pressed), `IA_MenuConfirm` / `IA_MenuBack` (Pressed), `IA_MenuScroll` (Axis1D), `IA_MenuPointer` (bouton gauche) ; `IMC_Menu` : flèches / ZQSD / WASD avec *Swizzle YXZ* (+ *Negate*), Entrée, Espace, Échap, Retour arrière, molette, clic gauche |
-| `UI/WBP_MenuButton` | Size Box `SizeBox` (optionnel) > Button `Button` (**Is Focusable décoché**) > TextBlock `Label` (autres widgets génériques : `UI/CLAUDE.md` § 5) |
+| `UI/Widgets/WBP_MenuButton` | Size Box `SizeBox` (optionnel) > Button `Button` (**Is Focusable décoché**) > TextBlock `Label` (autres widgets génériques : `UI/CLAUDE.md` § 5) |
 | `UI/Styles/` | Data Assets `Menu Button Style` (un par famille de boutons) |
-| `UI/MainMenu/` | `WBP_MainMenuTitle` (`SettingsButton` : `Click Sound` vide), `WBP_LevelSelect`, `WBP_LevelInfo` (noms des widgets : § 2) |
+| `UI/HUD/MainMenu/` | `WBP_MainMenuTitle`, `WBP_Settings` (`UI/CLAUDE.md` § 5), `WBP_LevelSelect`, `WBP_LevelInfo` (noms des widgets : § 2) |
 
 ## 6. Construire la scène du menu (LD / GA, sans code)
 
@@ -172,7 +173,7 @@ dans `Style` des instances. Recompiler le WBP pour rafraîchir l'aperçu après 
 
 **Ajouter un son de menu** : tag `Audio.Menu.*` (recette de `Audio/CLAUDE.md`), joué par `PlayMenuSound` dans le subsystem,
 ou réglé sur un bouton (`Hover Sound`, `Click Sound`, `Denied Sound`). Vider le `Click Sound` d'un bouton dont l'action joue
-déjà un son de transition (Jouer, Paramètres, flèches, Commencer, Quitter).
+déjà un son de transition (Jouer, flèches, Commencer, Quitter).
 
 **Changer la règle de déblocage** : uniquement `UBoardLevelFlowSubsystem::IsLevelUnlocked`. Faire valider par les GD.
 

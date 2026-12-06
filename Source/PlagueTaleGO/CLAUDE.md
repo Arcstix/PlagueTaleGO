@@ -31,7 +31,7 @@ MainMenu/               Menu principal (map L_MainMenu) : AMainMenuGameMode, UMa
 UI/                     ABoardHUD (crée les widgets, observe le GameFlow, seul à gérer la pause), interface en jeu (UBoardGameHUDWidget),
                         menu pause (UBoardPauseMenuWidget), écran de fin (UBoardLevelEndWidget, Progression/CLAUDE.md),
                         widgets génériques des menus (UMenuScreenWidget, UMenuNavigableWidget, UMenuButtonWidget, UMenuOptionWidget,
-                        UMenuButtonStyle). Documenté dans UI/CLAUDE.md
+                        UMenuSliderWidget, UMenuComboBoxWidget, UMenuButtonStyle). Documenté dans UI/CLAUDE.md
 Settings/               Paramètres du joueur : UBoardGameUserSettings (sous-classe de UGameUserSettings : volumes),
                         UI/UBoardSettingsWidget (panneau des paramètres). Documenté dans UI/CLAUDE.md
 Items/                  UBoardItem (base abstraite, vide pour l'instant)

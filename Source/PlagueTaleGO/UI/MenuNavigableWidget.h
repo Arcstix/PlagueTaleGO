@@ -12,6 +12,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMenuNavigableEvent, UMenuNavigabl
 /**
  * Base de tout élément qu'un écran de menu (UMenuScreenWidget) parcourt au clavier : bouton, ligne d'option…
  * Surlignage commun à la souris et au clavier (jamais de focus Slate), disponibilité, sons de survol et de refus.
+ * Le survol d'un enfant Visible (bouton, Border de fond, slider…) remonte jusqu'au widget : tout l'élément réagit.
  * Les sous-classes appliquent leur apparence dans ApplyVisuals et réagissent à Press (Entrée) et Adjust (← →).
  */
 UCLASS(Abstract)
@@ -44,14 +45,18 @@ public:
 	// Vrai quand un écran gère le surlignage (navigation clavier). Faux : l'élément se surligne seul au survol
 	void SetNavigationManaged(bool bInManaged);
 
+	// Identifiant libre pour le propriétaire (ex. canal de volume d'une ligne générée)
+	FName GetOptionId() const { return OptionId; }
+	void SetOptionId(FName InOptionId) { OptionId = InOptionId; }
+
 	UPROPERTY(BlueprintAssignable, Category = "UI")
 	FOnMenuNavigableEvent OnHovered;
 
 protected:
-	virtual void ApplyVisuals() {}
+	virtual void NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+	virtual void NativeOnMouseLeave(const FPointerEvent& InMouseEvent) override;
 
-	void NotifyHovered();
-	void NotifyUnhovered();
+	virtual void ApplyVisuals() {}
 
 	void PlaySound(const FGameplayTag& Event) const;
 
@@ -69,4 +74,5 @@ private:
 	bool bHighlighted = false;
 	bool bAvailable = true;
 	bool bNavigationManaged = false;
+	FName OptionId;
 };

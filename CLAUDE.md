@@ -34,7 +34,7 @@ L'équipe utilise l'app Claude, pas Claude Code : les CLAUDE.md ne sont **pas ch
 | `/Source/PlagueTaleGO/BlueDust/CLAUDE.md` | Poussière bleue (traces du joueur) : règles, API pour le Ver et la Statue, contrat du Niagara, recettes |
 | `/Source/PlagueTaleGO/Progression/CLAUDE.md` | Enchaînement des niveaux (séquence, recommencer, suivant, fondu, sauvegarde, déblocage) et écran de fin de niveau (`UI/`) |
 | `/Source/PlagueTaleGO/MainMenu/CLAUDE.md` | Menu principal : écran titre, sélection des niveaux sur un rail, rapprochement, lancement, construction de la scène |
-| `/Source/PlagueTaleGO/UI/CLAUDE.md` | Widgets génériques des menus (bouton, icône, option, écran navigable), interface en jeu, menu pause, paramètres (`Settings/`) |
+| `/Source/PlagueTaleGO/UI/CLAUDE.md` | Widgets génériques des menus (bouton, icône, option, slider, selectbox, écran navigable), interface en jeu, menu pause, paramètres (`Settings/`) |
 | `/Source/PlagueTaleGOEditor/CLAUDE.md` | Level Editor : données (`Level/`), outil (module éditeur), invariants, recettes d'extension, décisions |
 
 ## Plan du dépôt
@@ -90,13 +90,13 @@ Ne pas placer ni régler d'`ABoardNode` à la main : elles sont générées par 
 | `L_` | Niveaux (pas de préfixe pour l'instant) | `Levels/` |
 | `SM_` | Static Meshes | `StaticMesh/` |
 | `DA_` | Data Asset de définition du Level Editor (`DA_Node_`, `DA_Entity_`, `DA_Item_`) | `Data/Nodes/`, `Data/Entities/`, `Data/Items/` |
-| `SW_` / `MSS_` | Sound Wave / MetaSound Source (pas de Sound Cue) | `Audio/SFX/`, `Audio/Ambience/`, `Audio/Music/`, `Audio/UI/` |
+| `SW_` / `MSS_` | Sound Wave / MetaSound Source (pas de Sound Cue) | `Assets/Audio/SFX/`, `Assets/Audio/Music/`… |
 | `SC_` | Sound Class (catégorie de volume) | `Audio/Classes/` |
 | `ATT_` / `SCon_` | Sound Attenuation / Sound Concurrency | `Audio/Settings/` |
 | `DA_AudioLibrary` | Bibliothèque des sons (une seule) | `Audio/` |
 | `NS_` | Niagara System | `FX/` |
-| `WBP_` | Widget Blueprint (interface) | `UI/` (`UI/MainMenu/` pour les écrans du menu) |
-| `T_Icon_` | Texture d'icône de bouton | `UI/Icons/` |
+| `WBP_` | Widget Blueprint (interface) | `UI/Widgets/` (génériques : boutons, lignes d'option), `UI/HUD/MainMenu/` (écrans du menu), `UI/HUD/Level/` (en jeu) |
+| `T_` / `T_Icon_` | Texture / icône de bouton | `Assets/Textures/`, `Assets/Textures/Icons/` |
 | `DA_ButtonStyle_` | Style de bouton de menu (Data Asset `Menu Button Style`) | `UI/Styles/` |
 | `DA_LevelSequence` | Ordre des niveaux (un seul) | `Data/Levels/` |
 

@@ -4,7 +4,6 @@
 #include "PlagueTaleGO/Audio/AudioTags.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
-#include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
 
 UMenuOptionWidget::UMenuOptionWidget(const FObjectInitializer& ObjectInitializer)
@@ -33,19 +32,6 @@ void UMenuOptionWidget::NativeOnInitialized()
 	}
 	PreviousButton->OnClicked.AddDynamic(this, &UMenuOptionWidget::HandlePreviousClicked);
 	NextButton->OnClicked.AddDynamic(this, &UMenuOptionWidget::HandleNextClicked);
-}
-
-// Le survol d'un enfant visible (Background, flèches) remonte jusqu'au widget : toute la ligne réagit
-void UMenuOptionWidget::NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
-{
-	Super::NativeOnMouseEnter(InGeometry, InMouseEvent);
-	NotifyHovered();
-}
-
-void UMenuOptionWidget::NativeOnMouseLeave(const FPointerEvent& InMouseEvent)
-{
-	Super::NativeOnMouseLeave(InMouseEvent);
-	NotifyUnhovered();
 }
 
 bool UMenuOptionWidget::Adjust(int32 Step)
@@ -88,14 +74,6 @@ void UMenuOptionWidget::SetSelectedIndex(int32 InIndex)
 	RefreshValue();
 }
 
-void UMenuOptionWidget::SetValueBarVisible(bool bVisible)
-{
-	if (ValueBar)
-	{
-		ValueBar->SetVisibility(bVisible ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-	}
-}
-
 void UMenuOptionWidget::HandlePreviousClicked()
 {
 	Adjust(-1);
@@ -109,10 +87,6 @@ void UMenuOptionWidget::HandleNextClicked()
 void UMenuOptionWidget::RefreshValue()
 {
 	Value->SetText(Values.IsValidIndex(SelectedIndex) ? Values[SelectedIndex] : FText::GetEmpty());
-	if (ValueBar)
-	{
-		ValueBar->SetPercent(Values.Num() > 1 ? static_cast<float>(SelectedIndex) / (Values.Num() - 1) : 1.f);
-	}
 }
 
 void UMenuOptionWidget::ApplyVisuals()

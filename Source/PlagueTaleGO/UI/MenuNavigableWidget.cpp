@@ -35,8 +35,9 @@ void UMenuNavigableWidget::SetNavigationManaged(bool bInManaged)
 	bNavigationManaged = bInManaged;
 }
 
-void UMenuNavigableWidget::NotifyHovered()
+void UMenuNavigableWidget::NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
+	Super::NativeOnMouseEnter(InGeometry, InMouseEvent);
 	if (!bNavigationManaged)
 	{
 		SetHighlighted(true);
@@ -44,8 +45,9 @@ void UMenuNavigableWidget::NotifyHovered()
 	OnHovered.Broadcast(this);
 }
 
-void UMenuNavigableWidget::NotifyUnhovered()
+void UMenuNavigableWidget::NativeOnMouseLeave(const FPointerEvent& InMouseEvent)
 {
+	Super::NativeOnMouseLeave(InMouseEvent);
 	if (!bNavigationManaged)
 	{
 		SetHighlighted(false, false);

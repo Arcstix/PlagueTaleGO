@@ -8,17 +8,16 @@ class UBorder;
 class UButton;
 class UMenuButtonStyle;
 class UMenuOptionWidget;
-class UProgressBar;
 class UTextBlock;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnMenuOptionChanged, UMenuOptionWidget*, Option, int32, NewIndex);
 
 /**
- * Ligne d'option des menus : « Libellé  ◀ Valeur ▶ », une valeur choisie dans une liste (mode d'affichage, résolution, volume…).
+ * Ligne d'option des menus : « Libellé  ◀ Valeur ▶ », une valeur choisie dans une courte liste (ex. mode d'affichage).
  * Clavier : l'écran parent transmet ← → (Adjust). Souris : flèches cliquables. Pas de bouclage aux extrémités.
  * Ne connaît aucun réglage : le propriétaire remplit la liste (SetValues) et réagit à OnValueChanged.
  * WBP_MenuOption : Border « Background » (Visible, reçoit le survol) > TextBlock « Label » (optionnel),
- * Button « PreviousButton », TextBlock « Value », ProgressBar « ValueBar » (optionnel), Button « NextButton ».
+ * Button « PreviousButton », TextBlock « Value », Button « NextButton ».
  * Les deux Button : Is Focusable décoché.
  */
 UCLASS(Abstract)
@@ -42,21 +41,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "UI")
 	int32 GetSelectedIndex() const { return SelectedIndex; }
 
-	// Barre de remplissage (volumes) : position de la valeur dans la liste
-	void SetValueBarVisible(bool bVisible);
-
-	// Identifiant libre pour le propriétaire (ex. canal de volume d'une ligne générée)
-	FName GetOptionId() const { return OptionId; }
-	void SetOptionId(FName InOptionId) { OptionId = InOptionId; }
-
 	UPROPERTY(BlueprintAssignable, Category = "UI")
 	FOnMenuOptionChanged OnValueChanged;
 
 protected:
 	virtual void NativePreConstruct() override;
 	virtual void NativeOnInitialized() override;
-	virtual void NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
-	virtual void NativeOnMouseLeave(const FPointerEvent& InMouseEvent) override;
 	virtual void ApplyVisuals() override;
 
 	UPROPERTY(meta = (BindWidgetOptional))
@@ -73,9 +63,6 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> NextButton;
-
-	UPROPERTY(meta = (BindWidgetOptional))
-	TObjectPtr<UProgressBar> ValueBar;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ToolTip = "Text shown on the left of the option."))
 	FText LabelText;
@@ -97,5 +84,4 @@ private:
 
 	TArray<FText> Values;
 	int32 SelectedIndex = INDEX_NONE;
-	FName OptionId;
 };

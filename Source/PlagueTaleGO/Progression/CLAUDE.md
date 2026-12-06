@@ -36,7 +36,7 @@ UI/
   BoardLevelEndWidget.h/.cpp      UBoardLevelEndWidget : logique des boutons et du texte d'infos (BindWidget)
 Hors des dossiers : UVictoryState::Enter (MarkCurrentLevelCompleted), ABoardGameMode (HUDClass par défaut),
   PlagueTaleGO.Build.cs (UMG, Slate, SlateCore), DefaultGame.ini (cuisson de /Game/Data/Levels)
-Assets : Content/Data/Levels/DA_LevelSequence, Content/UI/WBP_LevelEnd, Content/Blueprints/UI/BP_BoardHUD
+Assets : Content/Data/Levels/DA_LevelSequence, Content/UI/HUD/Level/WBP_LevelEnd, Content/Blueprints/UI/BP_BoardHUD
 ```
 
 ## 3. Architecture
@@ -84,7 +84,7 @@ PlayerMove ─► UVictoryState::Enter ─► UBoardLevelFlowSubsystem::MarkCurr
 |---|---|
 | `Content/Data/Levels/DA_LevelSequence` (Data Asset `Board Level Sequence`) | `Levels` : les maps dans l'ordre, `Display Name` en anglais |
 | Project Settings > Game > Board Levels | `Level Sequence` = `DA_LevelSequence`, `Menu Level` = `L_MainMenu`, `Fade Duration` (image et son) |
-| `Content/UI/WBP_LevelEnd` (parent `BoardLevelEndWidget`) | Boutons nommés `RestartButton`, `MenuButton`, `NextButton` ; texte optionnel `LevelInfoText` |
+| `Content/UI/HUD/Level/WBP_LevelEnd` (parent `BoardLevelEndWidget`) | Boutons nommés `RestartButton`, `MenuButton`, `NextButton` ; texte optionnel `LevelInfoText` |
 | `Content/Blueprints/UI/BP_BoardHUD` (parent `BoardHUD`) | `Level End Widget Class` = `WBP_LevelEnd`, `Level End Delay` |
 | `BP_BoardGameMode` | `HUD Class` = `BP_BoardHUD` |
 | `DefaultGame.ini` | `/Game/Data/Levels` cuit d'office (référencé seulement par les Project Settings, comme `/Game/Audio`) |
