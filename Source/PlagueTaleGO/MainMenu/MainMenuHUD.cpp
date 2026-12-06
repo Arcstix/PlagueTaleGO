@@ -1,6 +1,6 @@
 ﻿#include "MainMenuHUD.h"
 #include "MainMenuSubsystem.h"
-#include "PlagueTaleGO/MainMenu/UI/MainMenuScreenWidget.h"
+#include "PlagueTaleGO/UI/MenuScreenWidget.h"
 #include "PlagueTaleGO/PlagueTaleGO.h"
 #include "PlagueTaleGO/Progression/BoardLevelFlowSubsystem.h"
 
@@ -50,24 +50,34 @@ void AMainMenuHUD::HandleScreenChanged(EMainMenuScreen NewScreen, EMainMenuScree
 	ActiveScreen->NotifyShown();
 }
 
-UMainMenuScreenWidget* AMainMenuHUD::GetOrCreateScreenWidget(EMainMenuScreen Screen)
+void AMainMenuHUD::HandleScreenBackRequested(UMenuScreenWidget* Screen)
 {
-	if (TObjectPtr<UMainMenuScreenWidget>* Existing = ScreenWidgets.Find(Screen))
+	UMainMenuSubsystem* Menu = UMainMenuSubsystem::Get(this);
+	if (Menu && Screen == ActiveScreen)
+	{
+		Menu->RequestBack();
+	}
+}
+
+UMenuScreenWidget* AMainMenuHUD::GetOrCreateScreenWidget(EMainMenuScreen Screen)
+{
+	if (TObjectPtr<UMenuScreenWidget>* Existing = ScreenWidgets.Find(Screen))
 	{
 		return *Existing;
 	}
 
-	const TSubclassOf<UMainMenuScreenWidget>* WidgetClass = ScreenWidgetClasses.Find(Screen);
+	const TSubclassOf<UMenuScreenWidget>* WidgetClass = ScreenWidgetClasses.Find(Screen);
 	if (!WidgetClass || !*WidgetClass)
 	{
 		return nullptr;
 	}
 
-	UMainMenuScreenWidget* Widget = CreateWidget<UMainMenuScreenWidget>(GetOwningPlayerController(), *WidgetClass);
+	UMenuScreenWidget* Widget = CreateWidget<UMenuScreenWidget>(GetOwningPlayerController(), *WidgetClass);
 	if (!Widget)
 	{
 		return nullptr;
 	}
+	Widget->OnBackRequested.AddDynamic(this, &AMainMenuHUD::HandleScreenBackRequested);
 	Widget->AddToViewport();
 	ScreenWidgets.Add(Screen, Widget);
 	return Widget;

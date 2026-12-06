@@ -4,6 +4,7 @@
 #include "BoardSoundEntry.h"
 #include "PlagueTaleGO/PlagueTaleGO.h"
 #include "PlagueTaleGO/Level/Definitions/BoardDefinition.h"
+#include "PlagueTaleGO/Settings/BoardGameUserSettings.h"
 #include "Components/AudioComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/Engine.h"
@@ -11,7 +12,9 @@
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
+#include "Sound/SoundClass.h"
 #include "Sound/SoundConcurrency.h"
+#include "Sound/SoundMix.h"
 
 // ---------------------------------------------------------------------------
 // Cycle de vie
@@ -39,6 +42,35 @@ void UBoardAudioSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	{
 		UE_LOG(LogPlagueTaleGO, Warning, TEXT("[Audio] Aucune bibliothèque de sons : la choisir dans Project Settings > Game > Board Audio > Library. Aucun son ne sera joué."));
 	}
+}
+
+void UBoardAudioSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+
+	// Un Sound Mix « actif » (poussé) modifie le volume de Sound Classes ; SetSoundMixClassOverride y règle le volume d'une
+	// classe (et de ses enfants). Créé à chaque niveau et retiré dans Deinitialize : aucun réglage ne s'empile entre deux maps.
+	VolumeMix = NewObject<USoundMix>(this, TEXT("PlayerVolumeMix"));
+	for (const FBoardVolumeChannel& Channel : GetDefault<UBoardAudioSettings>()->VolumeChannels)
+	{
+		ApplyChannelVolume(Channel, GetChannelVolume(Channel.Id));
+	}
+	UGameplayStatics::PushSoundMixModifier(this, VolumeMix);
+}
+
+void UBoardAudioSubsystem::Deinitialize()
+{
+	if (VolumeMix)
+	{
+		for (USoundClass* SoundClass : OverriddenSoundClasses)
+		{
+			UGameplayStatics::ClearSoundMixClassOverride(this, VolumeMix, SoundClass, 0.f);
+		}
+		UGameplayStatics::PopSoundMixModifier(this, VolumeMix);
+		OverriddenSoundClasses.Reset();
+		VolumeMix = nullptr;
+	}
+	Super::Deinitialize();
 }
 
 // ---------------------------------------------------------------------------
@@ -163,6 +195,63 @@ void UBoardAudioSubsystem::StopAllLoops(float FadeOutDuration)
 		StopLoop(Loop.Get(), FadeOutDuration);
 	}
 	ActiveLoops.Reset();
+}
+
+// ---------------------------------------------------------------------------
+// Volumes du joueur
+// ---------------------------------------------------------------------------
+float UBoardAudioSubsystem::GetChannelVolume(FName ChannelId) const
+{
+	const FBoardVolumeChannel* Channel = FindVolumeChannel(ChannelId);
+	if (!Channel)
+	{
+		return 1.f;
+	}
+	const UBoardGameUserSettings* UserSettings = UBoardGameUserSettings::Get();
+	return UserSettings ? UserSettings->GetChannelVolume(ChannelId, Channel->DefaultVolume) : Channel->DefaultVolume;
+}
+
+void UBoardAudioSubsystem::SetChannelVolume(FName ChannelId, float Volume)
+{
+	const FBoardVolumeChannel* Channel = FindVolumeChannel(ChannelId);
+	if (!Channel)
+	{
+		UE_LOG(LogPlagueTaleGO, Warning, TEXT("[Audio] Canal de volume « %s » inconnu : le déclarer dans Project Settings > Board Audio > Volume Channels."), *ChannelId.ToString());
+		return;
+	}
+
+	Volume = FMath::Clamp(Volume, 0.f, 1.f);
+	if (UBoardGameUserSettings* UserSettings = UBoardGameUserSettings::Get())
+	{
+		UserSettings->SetChannelVolume(ChannelId, Volume);
+		UserSettings->SaveSettings();
+	}
+	if (VolumeMix)
+	{
+		ApplyChannelVolume(*Channel, Volume);
+	}
+}
+
+const FBoardVolumeChannel* UBoardAudioSubsystem::FindVolumeChannel(FName ChannelId) const
+{
+	return GetDefault<UBoardAudioSettings>()->VolumeChannels.FindByPredicate([ChannelId](const FBoardVolumeChannel& Channel)
+	{
+		return Channel.Id == ChannelId;
+	});
+}
+
+void UBoardAudioSubsystem::ApplyChannelVolume(const FBoardVolumeChannel& Channel, float Volume)
+{
+	USoundClass* SoundClass = Channel.SoundClass.LoadSynchronous();
+	if (!SoundClass)
+	{
+		WarnOnce(TEXT("VolumeChannel|") + Channel.Id.ToString(), FString::Printf(
+			TEXT("[Audio] Canal de volume « %s » sans Sound Class (Project Settings > Board Audio > Volume Channels) : ignoré."), *Channel.Id.ToString()));
+		return;
+	}
+	// bApplyToChildren : le volume de SC_Master s'applique aussi à SC_Music, SC_SFX… (les réglages se multiplient)
+	UGameplayStatics::SetSoundMixClassOverride(this, VolumeMix, SoundClass, Volume, 1.f, 0.f, true);
+	OverriddenSoundClasses.AddUnique(SoundClass);
 }
 
 // ---------------------------------------------------------------------------

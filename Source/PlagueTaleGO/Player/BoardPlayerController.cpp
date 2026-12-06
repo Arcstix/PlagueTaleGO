@@ -13,6 +13,8 @@
 #include "InputActionValue.h"
 #include "PlagueTaleGO/Board/BoardSubsystem.h"
 #include "PlagueTaleGO/Entities/Player/APlayerPawn.h"
+#include "PlagueTaleGO/UI/BoardHUD.h"
+#include "PlagueTaleGO/UI/MenuScreenWidget.h"
 
 void ABoardPlayerController::BeginPlay()
 {
@@ -64,12 +66,33 @@ void ABoardPlayerController::SetupInputComponent()
 		{
 			EnhancedInput->BindAction(CameraViewAction, ETriggerEvent::Triggered, this, &ABoardPlayerController::HandleCameraView);
 		}
+		if (PauseAction)
+		{
+			EnhancedInput->BindAction(PauseAction, ETriggerEvent::Triggered, this, &ABoardPlayerController::HandlePause);
+		}
+		if (MenuNavigateAction)
+		{
+			EnhancedInput->BindAction(MenuNavigateAction, ETriggerEvent::Triggered, this, &ABoardPlayerController::HandleMenuNavigate);
+		}
+		if (MenuConfirmAction)
+		{
+			EnhancedInput->BindAction(MenuConfirmAction, ETriggerEvent::Triggered, this, &ABoardPlayerController::HandleMenuConfirm);
+		}
+		if (MenuBackAction)
+		{
+			EnhancedInput->BindAction(MenuBackAction, ETriggerEvent::Triggered, this, &ABoardPlayerController::HandleMenuBack);
+		}
 	}
 }
 
 void ABoardPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	// Le controller continue de tick en pause : sans ce retour, le survol jouerait des sons derrière le menu
+	if (IsPaused())
+	{
+		return;
+	}
 	TryBindPlayerPawn();
 	UpdateHover();
 	UpdateCameraDrag();
@@ -233,6 +256,78 @@ ABoardNode* ABoardPlayerController::GetNodeUnderCursor() const
 		return nullptr;
 	}
 	return Cast<ABoardNode>(Hit.GetActor());
+}
+
+void ABoardPlayerController::SetMenuInputEnabled(bool bEnabled)
+{
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
+	if (!Subsystem || !MenuMappingContext)
+	{
+		return;
+	}
+	if (!bEnabled)
+	{
+		Subsystem->RemoveMappingContext(MenuMappingContext);
+		return;
+	}
+
+	// Le relâchement du clic ne serait pas reçu pendant la pause : on termine le glisser maintenant
+	HandleSelectCompleted();
+	// Priorité 1 > contexte du plateau : Échap va à IA_MenuBack (qui consomme la touche) et non à PauseAction
+	Subsystem->AddMappingContext(MenuMappingContext, 1);
+}
+
+void ABoardPlayerController::HandlePause()
+{
+	ABoardHUD* BoardHUD = GetHUD<ABoardHUD>();
+	if (!BoardHUD)
+	{
+		return;
+	}
+	if (BoardHUD->IsPauseMenuOpen())
+	{
+		BoardHUD->ClosePauseMenu();
+	}
+	else
+	{
+		BoardHUD->OpenPauseMenu();
+	}
+}
+
+void ABoardPlayerController::HandleMenuNavigate(const FInputActionValue& Value)
+{
+	const ABoardHUD* BoardHUD = GetHUD<ABoardHUD>();
+	UMenuScreenWidget* Screen = BoardHUD ? BoardHUD->GetActiveMenuScreen() : nullptr;
+	const FVector2D Axis = Value.Get<FVector2D>();
+	const FIntPoint Direction(FMath::RoundToInt(FMath::Sign(Axis.X)), FMath::RoundToInt(FMath::Sign(Axis.Y)));
+	if (Screen && Direction != FIntPoint::ZeroValue)
+	{
+		Screen->HandleNavigate(Direction);
+	}
+}
+
+void ABoardPlayerController::HandleMenuConfirm()
+{
+	const ABoardHUD* BoardHUD = GetHUD<ABoardHUD>();
+	if (UMenuScreenWidget* Screen = BoardHUD ? BoardHUD->GetActiveMenuScreen() : nullptr)
+	{
+		Screen->HandleConfirm();
+	}
+}
+
+void ABoardPlayerController::HandleMenuBack()
+{
+	ABoardHUD* BoardHUD = GetHUD<ABoardHUD>();
+	if (!BoardHUD)
+	{
+		return;
+	}
+	UMenuScreenWidget* Screen = BoardHUD->GetActiveMenuScreen();
+	if (Screen && Screen->HandleBack())
+	{
+		return;
+	}
+	BoardHUD->ClosePauseMenu();
 }
 
 void ABoardPlayerController::HandleCameraView(const FInputActionValue& Value)

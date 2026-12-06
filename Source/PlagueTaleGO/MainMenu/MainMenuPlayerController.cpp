@@ -2,7 +2,7 @@
 #include "MainMenuHUD.h"
 #include "MainMenuSubsystem.h"
 #include "MenuLevelNode.h"
-#include "PlagueTaleGO/MainMenu/UI/MainMenuScreenWidget.h"
+#include "PlagueTaleGO/UI/MenuScreenWidget.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
@@ -71,7 +71,7 @@ void AMainMenuPlayerController::PlayerTick(float DeltaTime)
 	UpdateHover();
 }
 
-UMainMenuScreenWidget* AMainMenuPlayerController::GetActiveScreen() const
+UMenuScreenWidget* AMainMenuPlayerController::GetActiveScreen() const
 {
 	const AMainMenuHUD* MenuHUD = GetHUD<AMainMenuHUD>();
 	return MenuHUD ? MenuHUD->GetActiveScreenWidget() : nullptr;
@@ -85,7 +85,7 @@ void AMainMenuPlayerController::HandleNavigate(const FInputActionValue& Value)
 	{
 		return;
 	}
-	if (UMainMenuScreenWidget* Screen = GetActiveScreen())
+	if (UMenuScreenWidget* Screen = GetActiveScreen())
 	{
 		Screen->HandleNavigate(Direction);
 	}
@@ -93,7 +93,7 @@ void AMainMenuPlayerController::HandleNavigate(const FInputActionValue& Value)
 
 void AMainMenuPlayerController::HandleConfirm()
 {
-	if (UMainMenuScreenWidget* Screen = GetActiveScreen())
+	if (UMenuScreenWidget* Screen = GetActiveScreen())
 	{
 		Screen->HandleConfirm();
 	}
@@ -101,7 +101,7 @@ void AMainMenuPlayerController::HandleConfirm()
 
 void AMainMenuPlayerController::HandleBack()
 {
-	UMainMenuScreenWidget* Screen = GetActiveScreen();
+	UMenuScreenWidget* Screen = GetActiveScreen();
 	if (Screen && Screen->HandleBack())
 	{
 		return;

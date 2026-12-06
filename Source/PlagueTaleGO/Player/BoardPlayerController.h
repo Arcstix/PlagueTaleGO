@@ -15,6 +15,8 @@ class ABoardPawn;
 /**
  * Transforme les entrées du joueur en intentions pour UGameFlowSubsystem.
  * Ne contient AUCUNE logique de tour : il ne sait pas dans quel état est la partie.
+ * Pause : PauseAction est transmise à ABoardHUD ; pendant la pause, IMC_Menu est ajouté et ses actions vont à l'écran
+ * affiché par le HUD (comme dans le menu principal). En pause, ni survol des cases ni glisser de la caméra.
  */
 UCLASS()
 class PLAGUETALEGO_API ABoardPlayerController : public APlayerController
@@ -24,6 +26,9 @@ class PLAGUETALEGO_API ABoardPlayerController : public APlayerController
 public:
 	// Rig de caméra du niveau (nullptr si la vue est un simple CameraActor)
 	ABoardCameraRig* GetCameraRig() const { return CameraRig; }
+
+	// Appelé par ABoardHUD à l'ouverture / la fermeture du menu pause : ajoute ou retire MenuMappingContext
+	void SetMenuInputEnabled(bool bEnabled);
 	
 protected:
 	virtual void BeginPlay() override;
@@ -41,6 +46,22 @@ protected:
 	// Molette : changer de point de vue
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> CameraViewAction;
+
+	// Échap / P : ouvre et ferme le menu pause (« Trigger when Paused » coché sur l'action pour fermer avec P)
+	UPROPERTY(EditDefaultsOnly, Category = "Input", meta = (ToolTip = "Escape / P: opens and closes the pause menu. Check Trigger when Paused on the action."))
+	TObjectPtr<UInputAction> PauseAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input", meta = (ToolTip = "Mapping context added while the pause menu is open (IMC_Menu)."))
+	TObjectPtr<UInputMappingContext> MenuMappingContext;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input", meta = (ToolTip = "Axis2D (IA_MenuNavigate). Trigger when Paused must be checked."))
+	TObjectPtr<UInputAction> MenuNavigateAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input", meta = (ToolTip = "IA_MenuConfirm. Trigger when Paused must be checked."))
+	TObjectPtr<UInputAction> MenuConfirmAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input", meta = (ToolTip = "IA_MenuBack. Trigger when Paused must be checked."))
+	TObjectPtr<UInputAction> MenuBackAction;
 
 	// Tag de la caméra du plateau à placer dans le niveau
 	UPROPERTY(EditDefaultsOnly, Category = "Camera")
@@ -84,4 +105,9 @@ private:
 	TObjectPtr<ABoardCameraRig> CameraRig;
 
 	void HandleCameraView(const FInputActionValue& Value);
+
+	void HandlePause();
+	void HandleMenuNavigate(const FInputActionValue& Value);
+	void HandleMenuConfirm();
+	void HandleMenuBack();
 };

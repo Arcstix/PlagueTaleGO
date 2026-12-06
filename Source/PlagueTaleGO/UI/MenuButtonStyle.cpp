@@ -15,3 +15,27 @@ UMenuButtonStyle::UMenuButtonStyle()
 	HighlightedBackground.DrawAs = ESlateBrushDrawType::NoDrawType;
 	PressedBackground.DrawAs = ESlateBrushDrawType::NoDrawType;
 }
+
+FLinearColor UMenuButtonStyle::GetTextColor(const UMenuButtonStyle* Style, bool bHighlighted)
+{
+	if (Style)
+	{
+		return bHighlighted ? Style->HighlightedTextColor : Style->NormalTextColor;
+	}
+	return bHighlighted ? FLinearColor::White : FLinearColor(0.6f, 0.6f, 0.6f, 1.f);
+}
+
+FLinearColor UMenuButtonStyle::GetIconColor(const UMenuButtonStyle* Style, bool bHighlighted)
+{
+	if (Style)
+	{
+		return bHighlighted ? Style->HighlightedIconColor : Style->NormalIconColor;
+	}
+	return bHighlighted ? FLinearColor::White : FLinearColor(0.6f, 0.6f, 0.6f, 1.f);
+}
+
+float UMenuButtonStyle::GetOpacity(const UMenuButtonStyle* Style, bool bAvailable)
+{
+	constexpr float FallbackUnavailableOpacity = 0.4f;
+	return bAvailable ? 1.f : (Style ? Style->UnavailableOpacity : FallbackUnavailableOpacity);
+}

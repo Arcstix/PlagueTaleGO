@@ -2,26 +2,28 @@
 #include "MenuButtonStyle.h"
 #include "PlagueTaleGO/PlagueTaleGO.h"
 #include "PlagueTaleGO/Audio/AudioTags.h"
-#include "PlagueTaleGO/Audio/BoardAudioSubsystem.h"
 #include "Components/Button.h"
+#include "Components/Image.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 
 UMenuButtonWidget::UMenuButtonWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
-	HoverSound = AudioTags::Menu_ButtonHover;
 	ClickSound = AudioTags::Menu_ButtonClick;
-	DeniedSound = AudioTags::Menu_Denied;
 }
 
 void UMenuButtonWidget::NativePreConstruct()
 {
 	Super::NativePreConstruct();
-	// Aussi appelé dans le designer UMG : le texte et le style de l'instance s'affichent dans l'aperçu du WBP parent
+	// Aussi appelé dans le designer UMG : le texte, l'icône et le style de l'instance s'affichent dans l'aperçu du WBP parent
 	if (Label)
 	{
 		Label->SetText(LabelText);
+	}
+	if (Icon && IconBrush.GetResourceObject())
+	{
+		Icon->SetBrush(IconBrush);
 	}
 	ApplyVisuals();
 }
@@ -36,34 +38,11 @@ void UMenuButtonWidget::NativeOnInitialized()
 		UE_LOG(LogPlagueTaleGO, Warning, TEXT("[UI] %s : décocher « Is Focusable » sur le Button du WBP, sinon le clavier ne fonctionne plus après un clic."), *GetNameSafe(GetClass()));
 	}
 	Button->OnClicked.AddDynamic(this, &UMenuButtonWidget::HandleButtonClicked);
-	Button->OnHovered.AddDynamic(this, &UMenuButtonWidget::HandleButtonHovered);
-	Button->OnUnhovered.AddDynamic(this, &UMenuButtonWidget::HandleButtonUnhovered);
-}
-
-void UMenuButtonWidget::SetHighlighted(bool bInHighlighted, bool bPlaySound)
-{
-	if (bHighlighted == bInHighlighted)
-	{
-		return;
-	}
-	bHighlighted = bInHighlighted;
-	ApplyVisuals();
-	if (bHighlighted && bPlaySound)
-	{
-		PlaySound(HoverSound);
-	}
-	OnHighlightChanged(bHighlighted);
-}
-
-void UMenuButtonWidget::SetAvailable(bool bInAvailable)
-{
-	bAvailable = bInAvailable;
-	ApplyVisuals();
 }
 
 void UMenuButtonWidget::Press()
 {
-	if (!bAvailable)
+	if (!IsAvailable())
 	{
 		PlaySound(DeniedSound);
 		return;
@@ -77,39 +56,18 @@ void UMenuButtonWidget::HandleButtonClicked()
 	Press();
 }
 
-void UMenuButtonWidget::SetNavigationManaged(bool bInManaged)
-{
-	bNavigationManaged = bInManaged;
-}
-
-void UMenuButtonWidget::HandleButtonHovered()
-{
-	if (!bNavigationManaged)
-	{
-		SetHighlighted(true);
-	}
-	OnHovered.Broadcast(this);
-}
-
-void UMenuButtonWidget::HandleButtonUnhovered()
-{
-	if (!bNavigationManaged)
-	{
-		SetHighlighted(false, false);
-	}
-}
-
 void UMenuButtonWidget::ApplyVisuals()
 {
-	constexpr float FallbackUnavailableOpacity = 0.4f;
-	SetRenderOpacity(bAvailable ? 1.f : (Style ? Style->UnavailableOpacity : FallbackUnavailableOpacity));
+	const bool bIsHighlighted = IsHighlighted();
+	SetRenderOpacity(UMenuButtonStyle::GetOpacity(Style, IsAvailable()));
 
 	if (Label)
 	{
-		const FLinearColor TextColor = Style
-			? (bHighlighted ? Style->HighlightedTextColor : Style->NormalTextColor)
-			: (bHighlighted ? FLinearColor::White : FLinearColor(0.6f, 0.6f, 0.6f, 1.f));
-		Label->SetColorAndOpacity(FSlateColor(TextColor));
+		Label->SetColorAndOpacity(FSlateColor(UMenuButtonStyle::GetTextColor(Style, bIsHighlighted)));
+	}
+	if (Icon)
+	{
+		Icon->SetColorAndOpacity(UMenuButtonStyle::GetIconColor(Style, bIsHighlighted));
 	}
 
 	if (!Style)
@@ -121,6 +79,11 @@ void UMenuButtonWidget::ApplyVisuals()
 	{
 		Label->SetFont(Style->Font);
 		Label->SetJustification(Style->Justification);
+	}
+
+	if (Icon && Style->IconSize.X > 0.f && Style->IconSize.Y > 0.f)
+	{
+		Icon->SetDesiredSizeOverride(Style->IconSize);
 	}
 
 	if (SizeBox)
@@ -146,23 +109,11 @@ void UMenuButtonWidget::ApplyVisuals()
 	// Surligné au clavier = même fond qu'au survol : l'état « Normal » de Slate prend le fond surligné
 	FButtonStyle ButtonStyle = Button->GetStyle();
 	ButtonStyle
-		.SetNormal(bHighlighted ? Style->HighlightedBackground : Style->NormalBackground)
+		.SetNormal(bIsHighlighted ? Style->HighlightedBackground : Style->NormalBackground)
 		.SetHovered(Style->HighlightedBackground)
 		.SetPressed(Style->PressedBackground)
 		.SetDisabled(Style->NormalBackground)
 		.SetNormalPadding(Style->Padding)
 		.SetPressedPadding(Style->Padding);
 	Button->SetStyle(ButtonStyle);
-}
-
-void UMenuButtonWidget::PlaySound(const FGameplayTag& Event) const
-{
-	if (!Event.IsValid())
-	{
-		return;
-	}
-	if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
-	{
-		Audio->PlaySound2D(Event);
-	}
 }

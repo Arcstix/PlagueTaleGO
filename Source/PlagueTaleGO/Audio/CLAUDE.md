@@ -31,12 +31,12 @@ de volume (Sound Class), atténuation et spatialisation (Sound Attenuation), rec
 AudioTags.h/.cpp          Tags natifs Audio.* (un tag = un événement sonore)
 BoardSoundEntry.h/.cpp    FBoardSoundEntry : sons (tirage au hasard), volume, hauteur ± aléatoire, atténuation, concurrency
 BoardAudioLibrary.h/.cpp  UBoardAudioLibrary (Data Asset) : TMap tag → entrée, atténuation 3D par défaut
-BoardAudioSettings.h/.cpp UBoardAudioSettings (UDeveloperSettings) : bibliothèque utilisée (DefaultGame.ini)
-BoardAudioSubsystem.h/.cpp UBoardAudioSubsystem (UWorldSubsystem, Game/PIE) : seul lecteur de sons
+BoardAudioSettings.h/.cpp UBoardAudioSettings (UDeveloperSettings) : bibliothèque utilisée, canaux de volume (FBoardVolumeChannel)
+BoardAudioSubsystem.h/.cpp UBoardAudioSubsystem (UWorldSubsystem, Game/PIE) : seul lecteur de sons, applique les volumes du joueur
 BoardAudioCommands.cpp    Commandes console BoardAudio.* (hors Shipping)
 ```
 
-Hors de ce dossier : `UBoardDefinition::SoundOverrides` (sons propres à un type), `ABoardPawn::MoveSoundEvent`
+Hors de ce dossier : `UBoardGameUserSettings` (volumes sauvegardés, `Settings/`), `UBoardDefinition::SoundOverrides` (sons propres à un type), `ABoardPawn::MoveSoundEvent`
 (son de déplacement réglé dans le BP), `ABoardPawn::EntityType` et `UBoardItem::ItemType` (contextes audio).
 
 ## 3. Invariants (ne pas casser)
@@ -54,6 +54,8 @@ Hors de ce dossier : `UBoardDefinition::SoundOverrides` (sons propres à un type
    On peut donc brancher un événement avant que son son existe.
 7. **Un événement qui varie selon le contenu reçoit son contexte du code** (dernier paramètre). Sans contexte,
    les `SoundOverrides` des Data Assets sont ignorés pour cet événement : le préciser dans le registre (§ 5).
+8. **Les volumes du joueur passent uniquement par `UBoardAudioSubsystem::Get/SetChannelVolume`** ; un canal = une entrée de
+   Project Settings > Board Audio > `Volume Channels` (son `Id` est sa clé de sauvegarde, ne pas le renommer).
 
 ## 4. Recettes
 
@@ -88,8 +90,11 @@ La boucle s'arrête seule si le pion est détruit. `EntityType` est renseigné a
 **Faire varier un son selon un type** (aucun code, si l'événement passe un contexte) : Data Asset du type >
 *Audio* > `Sound Overrides`. Pas à pas dans le guide partagé.
 
-**Futur menu de volume** : les Sound Classes existent (`SC_Master` > `SC_Music`, `SC_SFX`, `SC_Ambience`, `SC_UI`).
-Piste : un Sound Mix + `UGameplayStatics::SetSoundMixClassOverride` / `PushSoundMixModifier` par classe.
+**Volumes du joueur** (menu des paramètres, `UI/CLAUDE.md`) : Sound Classes `SC_Master` > `SC_Music`, `SC_SFX`,
+`SC_Ambience`, `SC_UI`. Canaux réglables = Project Settings > Board Audio > `Volume Channels` (Master, Music, Effects).
+`UBoardAudioSubsystem` crée un Sound Mix à chaque niveau (`OnWorldBeginPlay`), y règle chaque canal
+(`SetSoundMixClassOverride`, enfants compris) et le retire dans `Deinitialize`. Ajouter un canal : recette de `UI/CLAUDE.md`.
+Un son sans Sound Class prend `SC_SFX` (classe par défaut) et suit donc Effets × Général.
 
 **Tester** : commandes console (§ 6).
 
@@ -98,7 +103,7 @@ Piste : un Sound Mix + `UGameplayStatics::SetSoundMixClassOverride` / `PushSound
 > ⚠️ **Agent : tenir ce tableau à jour dans le même changement que le code** (ajout, déplacement, suppression d'un
 > événement), puis la liste du guide partagé. Les événements ne sont pas figés : indiquer le statut.
 
-État au 30/11/2026 (sons du menu principal ajoutés) :
+État au 06/12/2026 (paramètres et pause ajoutés) :
 
 | Tag | Déclencheur | Nature | Contexte (varie selon) | Statut |
 |---|---|---|---|---|
@@ -108,9 +113,9 @@ Piste : un Sound Mix + `UGameplayStatics::SetSoundMixClassOverride` / `PushSound
 | `Audio.UI.HoverNode` | `UGameFlowSubsystem::PlayHoverSound` (survol d'une case **cliquable** dans l'état courant, sans objet) | 2D, court | Type de la case survolée | Branché |
 | `Audio.UI.HoverItem` | `UGameFlowSubsystem::PlayHoverSound` (survol d'une case cliquable qui donne un objet ; remplace `HoverNode`) | 2D, court | Type de l'objet (`UBoardSubsystem::GetItemTypeAt`) | Branché |
 | `Audio.Item.Use` | `UItemUseState::PlayUseSound` (début de `ApplyToNodes`, sur la case du joueur) | 3D, court | Type de l'objet | Branché |
-| `Audio.Menu.ButtonHover` | `UMenuButtonWidget` : le bouton devient surligné (survol souris ou sélection clavier). Réglable par instance (`Hover Sound`) | 2D, court | — | Branché |
+| `Audio.Menu.ButtonHover` | `UMenuNavigableWidget` : un bouton ou une option devient surligné (survol souris ou sélection clavier). Réglable par instance (`Hover Sound`) | 2D, court | — | Branché |
 | `Audio.Menu.ButtonClick` | `UMenuButtonWidget::Press` (clic ou Entrée). Réglable par instance (`Click Sound`), vidé sur les boutons dont l'action joue déjà un son | 2D, court | — | Branché |
-| `Audio.Menu.Denied` | `UMenuButtonWidget` indisponible (`Denied Sound`) ; `UMainMenuSubsystem` : niveau verrouillé, paramètres pas encore disponibles | 2D, court | — | Branché |
+| `Audio.Menu.Denied` | `UMenuNavigableWidget` indisponible (`Denied Sound` : bouton grisé, option à sa limite ou grisée) ; `UMainMenuSubsystem` : niveau verrouillé | 2D, court | — | Branché |
 | `Audio.Menu.Start` | `UMainMenuSubsystem::RequestStart` (titre → sélection, début du fondu) | 2D, court | — | Branché |
 | `Audio.Menu.Back` | `UMainMenuSubsystem::RequestBack` (sélection → titre, début du fondu) | 2D, court | — | Branché |
 | `Audio.Menu.RailStep` | `UMainMenuSubsystem::SelectNode` (la caméra du rail part vers un autre niveau : molette, flèches, clavier, fin de glisser) | 2D, court | — | Branché |
@@ -118,6 +123,9 @@ Piste : un Sound Mix + `UGameplayStatics::SetSoundMixClassOverride` / `PushSound
 | `Audio.Menu.LevelFocus` | `UMainMenuSubsystem::RequestFocusSelectedLevel` (rapprochement) | 2D, court | — | Branché |
 | `Audio.Menu.LevelUnfocus` | `UMainMenuSubsystem::RequestBack` (retour sur le rail) | 2D, court | — | Branché |
 | `Audio.Menu.LevelLaunch` | `UMainMenuSubsystem::RequestLaunchFocusedLevel` (début du fondu, le son baisse avec lui) | 2D, court | — | Branché |
+| `Audio.Menu.OptionChange` | `UMenuOptionWidget`, `UMenuSliderWidget` (à chaque pas, clavier ou glisser), `UMenuComboBoxWidget` : la valeur d'une ligne des paramètres change. Réglable par instance (`Change Sound`) | 2D, court | — | Branché, sans son |
+| `Audio.Menu.PauseOpen` | `ABoardHUD::OpenPauseMenu` (joué juste avant la mise en pause) | 2D, court | — | Branché, sans son |
+| `Audio.Menu.PauseClose` | `ABoardHUD::ClosePauseMenu` (retour au jeu ; pas joué en quittant le niveau depuis la pause) | 2D, court | — | Branché, sans son |
 
 Musique du menu : acteur Ambient Sound posé dans `L_MainMenu` (aucun tag). Les fondus internes du menu (titre ↔ sélection)
 ne touchent pas au son ; les changements de niveau le font baisser avec l'image (`Progression/CLAUDE.md`).
@@ -142,14 +150,15 @@ En PIE, console du jeu (touche **²** en AZERTY). Absentes du build Shipping.
 
 | Où | Réglage |
 |---|---|
-| Project Settings > Game > Board Audio | `Library` = `DA_AudioLibrary` |
+| Project Settings > Game > Board Audio | `Library` = `DA_AudioLibrary` ; `Volume Channels` = Master (`SC_Master`), Music (`SC_Music`), Effects (`SC_SFX`) |
+| `DefaultEngine.ini` | `GameUserSettingsClassName=/Script/PlagueTaleGO.BoardGameUserSettings` (sauvegarde des volumes) |
 | Project Settings > Engine > Audio | `Default Sound Class` = `SC_SFX` |
 | Project Settings > Packaging | `Additional Asset Directories to Cook` += `/Game/Audio` (§ 9) |
 | `DA_AudioLibrary` | `Default Attenuation` = `ATT_Default` |
 | `PlagueTaleGO.Build.cs` | module `DeveloperSettings` (privé) |
 
-`Content/Audio/` : `DA_AudioLibrary`, `Classes/` (`SC_`), `Settings/` (`ATT_`, `SCon_`), `SFX/`, `Ambience/`, `Music/`,
-`UI/` (`SW_` Sound Wave, `MSS_` MetaSound Source). Pas de Sound Cue.
+`Content/Audio/` : `DA_AudioLibrary`, `Classes/` (`SC_`), `Settings/` (`ATT_`, `SCon_`). Sons (`SW_` Sound Wave, `MSS_`
+MetaSound Source) : `Content/Assets/Audio/` (`SFX/`, `Music/`…), cuits via les références de `DA_AudioLibrary`. Pas de Sound Cue.
 
 ## 8. Journal des décisions
 
@@ -171,6 +180,7 @@ En PIE, console du jeu (touche **²** en AZERTY). Absentes du build Shipping.
 | 25/11/2026 | Utilisation d'un objet : un seul événement `Item.Use` sur la case du joueur, selon le type d'objet. Le son de case superposé (`Item.UseOnNode`), ajouté le même jour, a été retiré | Choix de l'équipe : aucune situation où le son de case serait utile |
 | 30/11/2026 | Sons du menu : un tag par moment (`Audio.Menu.*`) ; sons des boutons réglables par instance de `WBP_MenuButton` | Beaucoup de sons prévus dans le menu, intégrables sans code ; un même bouton générique pour tous les menus |
 | 30/11/2026 | Musique du menu = Ambient Sound dans `L_MainMenu` ; fondu audio natif (`bShouldFadeAudio`) à chaque changement de niveau | Convention « décor sonore = acteur posé » ; aucun Sound Mix à maintenir |
+| 06/12/2026 | Volumes du joueur : Sound Mix créé par niveau (pas d'asset), canaux dans les Project Settings, valeurs dans `UBoardGameUserSettings` | Ajouter un canal sans code ; push / pop symétriques, rien ne s'empile entre deux maps |
 
 ## 9. Pièges UE rencontrés
 
@@ -187,5 +197,10 @@ En PIE, console du jeu (touche **²** en AZERTY). Absentes du build Shipping.
 - **`Play*` vs `Spawn*`** (`UGameplayStatics`) : seul `Spawn*` renvoie le composant audio, nécessaire pour arrêter une boucle.
 - **Supprimer un tag natif encore utilisé dans un asset** (ex. `Audio.Item.UseOnNode` dans `DA_AudioLibrary`) : la clé devient
   invalide (« None ») et le log signale un tag inconnu. Retirer d'abord l'entrée de l'asset, ou la nettoyer après compilation.
+- **Sound Mix et hiérarchie des Sound Classes** : la hiérarchie est calculée avant le mix → `bApplyToChildren = true` pour
+  que `SC_Master` agisse sur ses enfants ; les réglages se multiplient. Un mix poussé doit être retiré (`Pop`) : sinon un mix
+  par map s'empilerait.
+- **Sons en pause** : seuls les sons `bIsUISound` jouent (vrai par défaut pour `PlaySound2D`, donc pour `UBoardAudioSubsystem::PlaySound2D`) ;
+  les sons 3D et les Ambient Sounds du niveau sont suspendus pendant le menu pause.
 - **Conversion vers `UBoardDefinition*`** (contexte) : un type seulement déclaré (`class UBoardNodeType;`) ne se convertit
   pas implicitement vers sa classe de base → inclure son header dans le `.cpp`.

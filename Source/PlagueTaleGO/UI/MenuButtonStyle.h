@@ -9,7 +9,8 @@
 #include "MenuButtonStyle.generated.h"
 
 /**
- * Apparence partagée des boutons de menu (UMenuButtonWidget) : police, couleurs du texte, fonds, marges, taille minimale.
+ * Apparence partagée des boutons de menu (UMenuButtonWidget) et des lignes d'option (UMenuOptionWidget) :
+ * police, couleurs du texte et de l'icône, fonds, marges, taille minimale.
  * Un Data Asset par famille de boutons (DA_ButtonStyle_Primary, DA_ButtonStyle_Small…) : le modifier met à jour
  * tous les boutons qui l'utilisent. Équivalent CommonUI : UCommonButtonStyle.
  * Fond « surligné » = survol souris ET sélection clavier (le clavier n'utilise pas l'état Hovered de Slate).
@@ -21,6 +22,11 @@ class PLAGUETALEGO_API UMenuButtonStyle : public UDataAsset
 
 public:
 	UMenuButtonStyle();
+
+	// Valeurs de repli quand aucun style n'est choisi (Style vide sur l'instance)
+	static FLinearColor GetTextColor(const UMenuButtonStyle* Style, bool bHighlighted);
+	static FLinearColor GetIconColor(const UMenuButtonStyle* Style, bool bHighlighted);
+	static float GetOpacity(const UMenuButtonStyle* Style, bool bAvailable);
 
 	// --- Texte ---
 
@@ -35,6 +41,17 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Text", meta = (ToolTip = "Alignment of the label text."))
 	TEnumAsByte<ETextJustify::Type> Justification = ETextJustify::Left;
+
+	// --- Icône (WBP_MenuIconButton) ---
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Icon", meta = (ToolTip = "Icon tint when the button is not highlighted."))
+	FLinearColor NormalIconColor = FLinearColor(0.6f, 0.6f, 0.6f, 1.f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Icon", meta = (ToolTip = "Icon tint when the button is highlighted (mouse over or keyboard selection)."))
+	FLinearColor HighlightedIconColor = FLinearColor::White;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Icon", meta = (ClampMin = "0", ToolTip = "Displayed size of the icon. 0 = size set in the WBP."))
+	FVector2D IconSize = FVector2D::ZeroVector;
 
 	// --- Fond (Draw As = None : bouton texte seul) ---
 
