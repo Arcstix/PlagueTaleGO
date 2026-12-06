@@ -11,7 +11,10 @@ class UBoardDefinition;
 class USceneComponent;
 class USoundAttenuation;
 class USoundBase;
+class USoundClass;
+class USoundMix;
 struct FBoardSoundEntry;
+struct FBoardVolumeChannel;
 
 /**
  * Le lecteur de sons du jeu : SEUL point d'entrée du code pour jouer un son de gameplay.
@@ -22,7 +25,8 @@ struct FBoardSoundEntry;
  * - trouver le son d'un événement (tag Audio.*) : d'abord dans les SoundOverrides du contexte
  *   (type de case / de pion / d'objet), sinon dans la bibliothèque (UBoardAudioLibrary) ;
  * - le jouer en 2D ou en 3D, en son court ou en boucle ;
- * - garder la trace des boucles pour pouvoir toutes les arrêter (victoire, défaite).
+ * - garder la trace des boucles pour pouvoir toutes les arrêter (victoire, défaite) ;
+ * - appliquer les volumes du joueur (canaux de UBoardAudioSettings, valeurs de UBoardGameUserSettings) à chaque niveau.
  *
  * Ce qu'il ne fait PAS, parce que le moteur le fait déjà (réglé sur les assets) :
  * limite de sons simultanés (Sound Concurrency), catégories de volume (Sound Class),
@@ -46,6 +50,8 @@ public:
 	// Créé seulement en jeu et en PIE (pas dans l'éditeur ni les aperçus)
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
+	virtual void Deinitialize() override;
 
 	// --- Sons courts (lancés puis oubliés : le moteur libère tout seul le son à la fin) ---
 
@@ -79,6 +85,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Audio")
 	void StopAllLoops(float FadeOutDuration = 0.5f);
 
+	// --- Volumes du joueur (Project Settings > Board Audio > Volume Channels) ---
+
+	// Volume sauvegardé du canal (0..1), DefaultVolume s'il n'a jamais été réglé
+	UFUNCTION(BlueprintPure, Category = "Audio")
+	float GetChannelVolume(FName ChannelId) const;
+
+	// Appliqué immédiatement et sauvegardé dans GameUserSettings.ini
+	UFUNCTION(BlueprintCallable, Category = "Audio")
+	void SetChannelVolume(FName ChannelId, float Volume);
+
 private:
 	// Entrée à jouer : SoundOverrides du contexte, sinon bibliothèque. nullptr (+ warning une fois par tag) si aucune.
 	const FBoardSoundEntry* FindEntry(FGameplayTag Event, const UBoardDefinition* Context);
@@ -95,6 +111,9 @@ private:
 	// Warning affiché une seule fois par clé (évite d'inonder le log à chaque pas)
 	void WarnOnce(const FString& Key, const FString& Message);
 
+	const FBoardVolumeChannel* FindVolumeChannel(FName ChannelId) const;
+	void ApplyChannelVolume(const FBoardVolumeChannel& Channel, float Volume);
+
 	// --- Données ---
 
 	// Bibliothèque chargée depuis les Project Settings (UBoardAudioSettings)
@@ -106,4 +125,11 @@ private:
 
 	// Clés des warnings déjà affichés
 	TSet<FString> ReportedWarnings;
+
+	// Sound Mix créé pour ce niveau : porte le volume de chaque canal, retiré à la fin du niveau
+	UPROPERTY()
+	TObjectPtr<USoundMix> VolumeMix;
+
+	UPROPERTY()
+	TArray<TObjectPtr<USoundClass>> OverriddenSoundClasses;
 };

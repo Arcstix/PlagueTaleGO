@@ -11,7 +11,7 @@ namespace AudioTags
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_ButtonHover, "Audio.Menu.ButtonHover", "Menu : un bouton devient surligné, souris ou clavier (2D).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_ButtonClick, "Audio.Menu.ButtonClick", "Menu : un bouton est validé (2D).");
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_Denied, "Audio.Menu.Denied", "Menu : action refusée, niveau verrouillé ou bouton indisponible (2D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_Denied, "Audio.Menu.Denied", "Menu : action refusée, niveau verrouillé, bouton indisponible ou option à sa limite (2D).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_Start, "Audio.Menu.Start", "Menu : écran titre vers la sélection des niveaux (2D).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_Back, "Audio.Menu.Back", "Menu : sélection des niveaux vers l'écran titre (2D).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_RailStep, "Audio.Menu.RailStep", "Menu : la caméra du rail part vers un autre niveau (2D).");
@@ -19,4 +19,7 @@ namespace AudioTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_LevelFocus, "Audio.Menu.LevelFocus", "Menu : rapprochement sur la zone d'un niveau (2D).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_LevelUnfocus, "Audio.Menu.LevelUnfocus", "Menu : retour sur le rail depuis la zone d'un niveau (2D).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_LevelLaunch, "Audio.Menu.LevelLaunch", "Menu : lancement d'un niveau (2D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_OptionChange, "Audio.Menu.OptionChange", "Menu : la valeur d'une option change, ex. volume (2D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_PauseOpen, "Audio.Menu.PauseOpen", "En jeu : ouverture du menu pause (2D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_PauseClose, "Audio.Menu.PauseClose", "En jeu : fermeture du menu pause, retour au jeu (2D).");
 }

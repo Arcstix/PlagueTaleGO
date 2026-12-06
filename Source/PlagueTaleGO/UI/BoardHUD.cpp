@@ -1,11 +1,24 @@
 ﻿#include "BoardHUD.h"
+#include "BoardGameHUDWidget.h"
 #include "BoardLevelEndWidget.h"
+#include "BoardPauseMenuWidget.h"
 #include "PlagueTaleGO/PlagueTaleGO.h"
+#include "PlagueTaleGO/Audio/AudioTags.h"
+#include "PlagueTaleGO/Audio/BoardAudioSubsystem.h"
+#include "PlagueTaleGO/Player/BoardPlayerController.h"
 #include "PlagueTaleGO/Progression/BoardLevelFlowSubsystem.h"
 #include "PlagueTaleGO/Turns/GameFlowSubsystem.h"
 #include "PlagueTaleGO/Turns/States/VictoryState.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
+
+namespace BoardHUDLayout
+{
+	// Ordre d'affichage (Z-Order) : le menu pause au-dessus de l'interface en jeu et de l'écran de fin
+	constexpr int32 GameHUDZOrder = 0;
+	constexpr int32 PauseMenuZOrder = 10;
+}
 
 void ABoardHUD::BeginPlay()
 {
@@ -22,9 +35,23 @@ void ABoardHUD::BeginPlay()
 		GameFlow->OnStateChanged.AddDynamic(this, &ABoardHUD::HandleGameFlowStateChanged);
 	}
 
+	if (GameHUDWidgetClass)
+	{
+		GameHUDWidget = CreateWidget<UBoardGameHUDWidget>(GetOwningPlayerController(), GameHUDWidgetClass);
+		if (GameHUDWidget)
+		{
+			GameHUDWidget->AddToViewport(BoardHUDLayout::GameHUDZOrder);
+			SetGameHUDVisible(true);
+		}
+	}
+
 	if (!LevelEndWidgetClass)
 	{
 		UE_LOG(LogPlagueTaleGO, Warning, TEXT("[HUD] %s : Level End Widget Class vide, aucun écran de fin ne sera affiché."), *GetNameSafe(GetClass()));
+	}
+	if (!GameHUDWidgetClass || !PauseMenuWidgetClass)
+	{
+		UE_LOG(LogPlagueTaleGO, Warning, TEXT("[HUD] %s : Game HUD Widget Class ou Pause Menu Widget Class vide, pas d'interface en jeu ou de pause."), *GetNameSafe(GetClass()));
 	}
 }
 
@@ -42,6 +69,145 @@ void ABoardHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+// ---------------------------------------------------------------------------
+// Pause
+// ---------------------------------------------------------------------------
+void ABoardHUD::OpenPauseMenu()
+{
+	const UBoardLevelFlowSubsystem* LevelFlow = UBoardLevelFlowSubsystem::Get(this);
+	APlayerController* PlayerController = GetOwningPlayerController();
+	if (bPauseMenuOpen || bLevelEnded || bLeavingLevel || !PauseMenuWidgetClass || !PlayerController || (LevelFlow && LevelFlow->IsTransitioning()))
+	{
+		return;
+	}
+
+	if (!PauseMenuWidget)
+	{
+		PauseMenuWidget = CreateWidget<UBoardPauseMenuWidget>(PlayerController, PauseMenuWidgetClass);
+		if (!PauseMenuWidget)
+		{
+			return;
+		}
+		PauseMenuWidget->OnBackRequested.AddDynamic(this, &ABoardHUD::HandlePauseMenuBackRequested);
+		PauseMenuWidget->AddToViewport(BoardHUDLayout::PauseMenuZOrder);
+	}
+
+	bPauseMenuOpen = true;
+	SetGameHUDVisible(false);
+	PauseMenuWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	PauseMenuWidget->OnScreenShown();
+	PauseMenuWidget->NotifyShown();
+	if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
+	{
+		Audio->PlaySound2D(AudioTags::Menu_PauseOpen);
+	}
+	SetGamePaused(true);
+}
+
+void ABoardHUD::ClosePauseMenu()
+{
+	if (!bPauseMenuOpen)
+	{
+		return;
+	}
+	bPauseMenuOpen = false;
+	PauseMenuWidget->SetVisibility(ESlateVisibility::Collapsed);
+	SetGamePaused(false);
+	SetGameHUDVisible(true);
+	if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
+	{
+		Audio->PlaySound2D(AudioTags::Menu_PauseClose);
+	}
+}
+
+UMenuScreenWidget* ABoardHUD::GetActiveMenuScreen() const
+{
+	return bPauseMenuOpen ? PauseMenuWidget.Get() : nullptr;
+}
+
+void ABoardHUD::HandlePauseMenuBackRequested(UMenuScreenWidget* Screen)
+{
+	ClosePauseMenu();
+}
+
+void ABoardHUD::SetGamePaused(bool bPaused)
+{
+	APlayerController* PlayerController = GetOwningPlayerController();
+	if (!PlayerController)
+	{
+		return;
+	}
+	// En pause, le monde ne tick plus et les actions Enhanced Input sans « Trigger when Paused » ne se déclenchent plus :
+	// le plateau ne reçoit plus aucun clic. Les sons 2D d'interface (bIsUISound) continuent de jouer.
+	PlayerController->SetPause(bPaused);
+	if (ABoardPlayerController* BoardController = Cast<ABoardPlayerController>(PlayerController))
+	{
+		BoardController->SetMenuInputEnabled(bPaused);
+	}
+}
+
+void ABoardHUD::SetGameHUDVisible(bool bVisible)
+{
+	if (!GameHUDWidget)
+	{
+		return;
+	}
+	// SelfHitTestInvisible : les zones vides de l'interface laissent passer les clics vers le plateau
+	const bool bShown = bVisible && !bLevelEnded && !bLeavingLevel && !bPauseMenuOpen;
+	GameHUDWidget->SetVisibility(bShown ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+}
+
+// ---------------------------------------------------------------------------
+// Quitter le niveau
+// ---------------------------------------------------------------------------
+void ABoardHUD::RequestRestartLevel()
+{
+	UBoardLevelFlowSubsystem* LevelFlow = UBoardLevelFlowSubsystem::Get(this);
+	if (!LevelFlow || LevelFlow->IsTransitioning() || bLeavingLevel)
+	{
+		return;
+	}
+	PrepareLevelExit();
+	LevelFlow->RestartLevel();
+}
+
+void ABoardHUD::RequestOpenMenu()
+{
+	UBoardLevelFlowSubsystem* LevelFlow = UBoardLevelFlowSubsystem::Get(this);
+	if (!LevelFlow || !LevelFlow->HasMenuLevel() || LevelFlow->IsTransitioning() || bLeavingLevel)
+	{
+		return;
+	}
+	PrepareLevelExit();
+	LevelFlow->OpenMenu();
+}
+
+void ABoardHUD::RequestOpenLevel(int32 LevelIndex)
+{
+	UBoardLevelFlowSubsystem* LevelFlow = UBoardLevelFlowSubsystem::Get(this);
+	if (!LevelFlow || !LevelFlow->IsLevelUnlocked(LevelIndex) || LevelFlow->IsTransitioning() || bLeavingLevel)
+	{
+		return;
+	}
+	PrepareLevelExit();
+	LevelFlow->OpenLevel(LevelIndex);
+}
+
+void ABoardHUD::PrepareLevelExit()
+{
+	bLeavingLevel = true;
+	if (bPauseMenuOpen)
+	{
+		bPauseMenuOpen = false;
+		PauseMenuWidget->SetVisibility(ESlateVisibility::Collapsed);
+		SetGamePaused(false);
+	}
+	SetGameHUDVisible(false);
+}
+
+// ---------------------------------------------------------------------------
+// Fin de niveau
+// ---------------------------------------------------------------------------
 void ABoardHUD::HandleGameFlowStateChanged(UGameFlowState* NewState)
 {
 	UWorld* World = GetWorld();
@@ -49,6 +215,10 @@ void ABoardHUD::HandleGameFlowStateChanged(UGameFlowState* NewState)
 	{
 		return;
 	}
+
+	bLevelEnded = true;
+	ClosePauseMenu();
+	SetGameHUDVisible(false);
 
 	if (LevelEndDelay <= 0.f)
 	{

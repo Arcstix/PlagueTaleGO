@@ -7,7 +7,7 @@
 class UMenuButtonWidget;
 
 /**
- * Écran titre : Jouer, Paramètres (point d'accroche du futur menu), Quitter.
+ * Écran titre : Jouer, Paramètres, Quitter.
  * Mise en page dans WBP_MainMenuTitle ; le titre et le décor sont libres (le fond est la scène 3D).
  */
 UCLASS(Abstract)

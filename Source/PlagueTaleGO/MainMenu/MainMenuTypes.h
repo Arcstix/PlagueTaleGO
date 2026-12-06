@@ -11,7 +11,9 @@ enum class EMainMenuScreen : uint8
 	Title,
 	LevelSelect,
 	LevelFocus,
-	Launching
+	Launching,
+	// Paramètres, ouverts depuis le titre (même caméra)
+	Settings
 };
 
 // État d'un niveau dans la sélection, déduit de la progression sauvegardée (UBoardLevelFlowSubsystem)

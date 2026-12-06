@@ -31,7 +31,8 @@ Progression/
                                   depuis le menu), fondu image + son, sauvegarde, déblocage, retour au menu (ConsumeMenuReturn)
   LevelFlowCommands.cpp           Commandes console LevelFlow.* (hors Shipping)
 UI/
-  BoardHUD.h/.cpp                 ABoardHUD (HUD Class de ABoardGameMode) : fondu d'entrée, écran de fin à la victoire
+  BoardHUD.h/.cpp                 ABoardHUD (HUD Class de ABoardGameMode) : fondu d'entrée, écran de fin à la victoire,
+                                  interface en jeu et pause (UI/CLAUDE.md)
   BoardLevelEndWidget.h/.cpp      UBoardLevelEndWidget : logique des boutons et du texte d'infos (BindWidget)
 Hors des dossiers : UVictoryState::Enter (MarkCurrentLevelCompleted), ABoardGameMode (HUDClass par défaut),
   PlagueTaleGO.Build.cs (UMG, Slate, SlateCore), DefaultGame.ini (cuisson de /Game/Data/Levels)
@@ -62,6 +63,8 @@ PlayerMove ─► UVictoryState::Enter ─► UBoardLevelFlowSubsystem::MarkCurr
   d'entrée le reprend à l'image suivante.
 - **Retour au menu** : `OpenMenu` mémorise le niveau quitté ; le menu le lit une seule fois (`ConsumeMenuReturn`) pour
   s'ouvrir sur la sélection. Une ouverture directe de la map du menu repart sur l'écran titre.
+- **Depuis la pause** (Relancer, Menu, Précédent / Suivant : `UI/CLAUDE.md`) : `ABoardHUD` ferme la pause avant d'appeler le
+  subsystem, et `TransitionTo` sort de toute façon de la pause (sinon son timer ne se déclencherait jamais).
 
 ## 4. Invariants (ne pas casser)
 
@@ -157,6 +160,8 @@ des niveaux à son ouverture : après une commande de progression, `LevelFlow.Me
 - **Cuisson** : une map ou un Data Asset référencé seulement depuis un `.ini` n'est pas forcément cuit → `/Game/Data/Levels`
   dans *Directories to Always Cook*. Tester un build packagé ; si une map manque, l'ajouter à *List of maps to include*.
 - **BindWidget absent ou mal nommé** : erreur de compilation du WBP (le nom du widget doit être exactement celui du membre C++).
+- **Pause et timers** : un monde en pause (`SetPause`) ne fait plus avancer ses timers → `TransitionTo` appelle
+  `SetGamePaused(false)` avant de lancer le fondu.
 - **`NativeOnInitialized` vs `NativeConstruct`** : le premier n'est appelé qu'une fois (création), le second à chaque
   `AddToViewport` → les `AddDynamic` des boutons vont dans `NativeOnInitialized`.
 

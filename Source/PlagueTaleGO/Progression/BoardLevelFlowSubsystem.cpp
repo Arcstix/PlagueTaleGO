@@ -205,6 +205,12 @@ bool UBoardLevelFlowSubsystem::TransitionTo(const FString& PackageName, float Fa
 		return false;
 	}
 
+	// Un monde en pause ne fait plus avancer ses timers : le changement de niveau ne partirait jamais (ex. depuis le menu pause)
+	if (World->IsPaused())
+	{
+		UGameplayStatics::SetGamePaused(World, false);
+	}
+
 	bIsTransitioning = true;
 	PendingLevel = PackageName;
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[LevelFlow] Changement de niveau : %s -> %s"), *GetCurrentLevelPackageName(), *PendingLevel);

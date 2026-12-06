@@ -16,7 +16,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnMainMenuScreenChanged, EMainMenu
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMainMenuSelectionChanged, AMenuLevelNode*, SelectedNode);
 
 /**
- * Chef d'orchestre du menu principal : SEUL à changer d'écran (titre, sélection, rapprochement, lancement),
+ * Chef d'orchestre du menu principal : SEUL à changer d'écran (titre, paramètres, sélection, rapprochement, lancement),
  * à choisir la caméra active (view target) et le niveau sélectionné sur le rail.
  * Inerte tant que AMainMenuGameMode n'a pas appelé StartMenu : dans un niveau de plateau, il existe mais ne fait rien.
  * Les widgets et le controller lui envoient des demandes (Request*), qu'il accepte ou ignore selon l'écran courant.
@@ -64,11 +64,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void RequestStart();
 
-	// Rapprochement → sélection, sélection → titre
+	// Rapprochement → sélection, sélection → titre, paramètres → titre
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void RequestBack();
 
-	// Point d'accroche du futur menu des paramètres
+	// Titre → paramètres (la caméra du titre reste affichée)
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void RequestOpenSettings();
 

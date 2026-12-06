@@ -37,13 +37,13 @@ namespace AudioTags
 
 	// --- Menu principal (tous 2D, sons courts) ---
 
-	// Un bouton de menu devient surligné : survol souris ou sélection clavier (UMenuButtonWidget::HoverSound)
+	// Un bouton de menu devient surligné : survol souris ou sélection clavier (UMenuNavigableWidget::HoverSound)
 	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_ButtonHover);
 
 	// Un bouton de menu est validé (UMenuButtonWidget::ClickSound)
 	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_ButtonClick);
 
-	// Action refusée : niveau verrouillé, bouton indisponible, paramètres pas encore disponibles
+	// Action refusée : niveau verrouillé, bouton indisponible, option déjà à sa limite
 	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_Denied);
 
 	// Écran titre → sélection des niveaux (début du fondu)
@@ -66,4 +66,13 @@ namespace AudioTags
 
 	// Lancement d'un niveau (début du fondu au noir)
 	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_LevelLaunch);
+
+	// La valeur d'une ligne d'option change (UMenuOptionWidget::ChangeSound)
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_OptionChange);
+
+	// Ouverture du menu pause en jeu
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_PauseOpen);
+
+	// Fermeture du menu pause (retour au jeu)
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Menu_PauseClose);
 }

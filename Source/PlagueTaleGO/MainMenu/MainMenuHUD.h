@@ -5,11 +5,12 @@
 #include "MainMenuTypes.h"
 #include "MainMenuHUD.generated.h"
 
-class UMainMenuScreenWidget;
+class UMenuScreenWidget;
 
 /**
  * Interface du menu principal (HUD Class de AMainMenuGameMode) : affiche le widget de l'écran courant.
  * Observe UMainMenuSubsystem::OnScreenChanged, ne décide de rien. Lance le fondu d'entrée de la map.
+ * Le bouton Retour d'un écran (UMenuScreenWidget::OnBackRequested) est transmis à UMainMenuSubsystem::RequestBack.
  * Les widgets sont créés à leur première apparition puis gardés (cachés quand leur écran n'est plus actif).
  */
 UCLASS()
@@ -19,24 +20,27 @@ class PLAGUETALEGO_API AMainMenuHUD : public AHUD
 
 public:
 	// Widget de l'écran courant, nullptr si cet écran n'en a pas
-	UMainMenuScreenWidget* GetActiveScreenWidget() const { return ActiveScreen; }
+	UMenuScreenWidget* GetActiveScreenWidget() const { return ActiveScreen; }
 
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UPROPERTY(EditDefaultsOnly, Category = "UI", meta = (ToolTip = "Widget shown for each menu screen. A screen without an entry shows no widget."))
-	TMap<EMainMenuScreen, TSubclassOf<UMainMenuScreenWidget>> ScreenWidgetClasses;
+	TMap<EMainMenuScreen, TSubclassOf<UMenuScreenWidget>> ScreenWidgetClasses;
 
 private:
 	UFUNCTION()
 	void HandleScreenChanged(EMainMenuScreen NewScreen, EMainMenuScreen OldScreen);
 
-	UMainMenuScreenWidget* GetOrCreateScreenWidget(EMainMenuScreen Screen);
+	UFUNCTION()
+	void HandleScreenBackRequested(UMenuScreenWidget* Screen);
+
+	UMenuScreenWidget* GetOrCreateScreenWidget(EMainMenuScreen Screen);
 
 	UPROPERTY()
-	TMap<EMainMenuScreen, TObjectPtr<UMainMenuScreenWidget>> ScreenWidgets;
+	TMap<EMainMenuScreen, TObjectPtr<UMenuScreenWidget>> ScreenWidgets;
 
 	UPROPERTY()
-	TObjectPtr<UMainMenuScreenWidget> ActiveScreen;
+	TObjectPtr<UMenuScreenWidget> ActiveScreen;
 };

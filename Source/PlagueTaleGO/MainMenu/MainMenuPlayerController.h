@@ -7,7 +7,7 @@
 class AMenuLevelNode;
 class UInputAction;
 class UInputMappingContext;
-class UMainMenuScreenWidget;
+class UMenuScreenWidget;
 struct FInputActionValue;
 
 /**
@@ -63,7 +63,7 @@ private:
 	void UpdatePointerDrag();
 	void UpdateHover();
 
-	UMainMenuScreenWidget* GetActiveScreen() const;
+	UMenuScreenWidget* GetActiveScreen() const;
 
 	// Zone de niveau sous la souris (seul le ClickVolume de chaque zone est testé, pas le décor)
 	AMenuLevelNode* GetLevelNodeUnderCursor() const;

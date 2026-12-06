@@ -100,6 +100,12 @@ void UMainMenuSubsystem::RequestBack()
 		return;
 	}
 
+	if (CurrentScreen == EMainMenuScreen::Settings)
+	{
+		SetScreen(EMainMenuScreen::Title);
+		return;
+	}
+
 	if (CurrentScreen == EMainMenuScreen::LevelFocus)
 	{
 		PlayMenuSound(AudioTags::Menu_LevelUnfocus);
@@ -126,8 +132,7 @@ void UMainMenuSubsystem::RequestOpenSettings()
 	{
 		return;
 	}
-	UE_LOG(LogPlagueTaleGO, Warning, TEXT("[MainMenu] Menu des paramètres pas encore implémenté."));
-	PlayMenuSound(AudioTags::Menu_Denied);
+	SetScreen(EMainMenuScreen::Settings);
 }
 
 void UMainMenuSubsystem::RequestQuit()

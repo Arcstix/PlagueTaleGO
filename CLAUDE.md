@@ -19,7 +19,8 @@ L'équipe utilise l'app Claude, pas Claude Code : les CLAUDE.md ne sont **pas ch
 1. En début de tâche, lire ce fichier.
 2. Avant de lire ou modifier du code dans un dossier, lire le CLAUDE.md le plus proche (voir Index).
 3. Le dépôt est sur le PC du dev (dossier lié à la session) : modifier les fichiers sur place, jamais en les réécrivant de mémoire.
-4. Les fichiers source sont en **LF**, en UTF-8 (avec BOM pour la plupart des fichiers récents) : conserver les fins de ligne et l'encodage existants.
+4. Les fichiers source sont en **LF dans le dépôt** et en **CRLF sur les postes Windows** (conversion Git `core.autocrlf`), en UTF-8
+   (avec BOM pour la plupart des fichiers récents) : conserver les fins de ligne et l'encodage du fichier tel qu'il est sur le disque.
 5. Claude ne peut ni compiler ni lancer l'éditeur : à la fin d'une modification C++, dire ce qu'il faut vérifier (compilation, test en PIE, réglage d'un BP).
 6. Ne jamais committer ni pousser sans demande explicite.
 
@@ -32,7 +33,8 @@ L'équipe utilise l'app Claude, pas Claude Code : les CLAUDE.md ne sont **pas ch
 | `/Source/PlagueTaleGO/Audio/CLAUDE.md` | Système audio : architecture, invariants, recettes, registre des événements sonores |
 | `/Source/PlagueTaleGO/BlueDust/CLAUDE.md` | Poussière bleue (traces du joueur) : règles, API pour le Ver et la Statue, contrat du Niagara, recettes |
 | `/Source/PlagueTaleGO/Progression/CLAUDE.md` | Enchaînement des niveaux (séquence, recommencer, suivant, fondu, sauvegarde, déblocage) et écran de fin de niveau (`UI/`) |
-| `/Source/PlagueTaleGO/MainMenu/CLAUDE.md` | Menu principal : écran titre, sélection des niveaux sur un rail, rapprochement, lancement, construction de la scène, bouton générique des menus |
+| `/Source/PlagueTaleGO/MainMenu/CLAUDE.md` | Menu principal : écran titre, sélection des niveaux sur un rail, rapprochement, lancement, construction de la scène |
+| `/Source/PlagueTaleGO/UI/CLAUDE.md` | Widgets génériques des menus (bouton, icône, option, écran navigable), interface en jeu, menu pause, paramètres (`Settings/`) |
 | `/Source/PlagueTaleGOEditor/CLAUDE.md` | Level Editor : données (`Level/`), outil (module éditeur), invariants, recettes d'extension, décisions |
 
 ## Plan du dépôt
@@ -94,6 +96,7 @@ Ne pas placer ni régler d'`ABoardNode` à la main : elles sont générées par 
 | `DA_AudioLibrary` | Bibliothèque des sons (une seule) | `Audio/` |
 | `NS_` | Niagara System | `FX/` |
 | `WBP_` | Widget Blueprint (interface) | `UI/` (`UI/MainMenu/` pour les écrans du menu) |
+| `T_Icon_` | Texture d'icône de bouton | `UI/Icons/` |
 | `DA_ButtonStyle_` | Style de bouton de menu (Data Asset `Menu Button Style`) | `UI/Styles/` |
 | `DA_LevelSequence` | Ordre des niveaux (un seul) | `Data/Levels/` |
 
@@ -139,10 +142,14 @@ Ne pas placer ni régler d'`ABoardNode` à la main : elles sont générées par 
 | Rail / zone de niveau | `AMenuLevelRail`, `AMenuLevelNode` | Fil (spline) sur lequel glisse la caméra de la sélection / emplacement cliquable d'un niveau sur ce fil |
 | Rapprochement | écran `LevelFocus` | Caméra rapprochée sur une zone + panneau d'infos (Commencer / Quitter) |
 | Déblocage | `UBoardLevelFlowSubsystem::IsLevelUnlocked` | Niveau N jouable si N-1 terminé |
+| Interface en jeu | `UBoardGameHUDWidget` (`WBP_GameHUD`) | Boutons icônes Pause / Relancer pendant la partie |
+| Menu pause | `UBoardPauseMenuWidget` (`WBP_PauseMenu`), `ABoardHUD` | Jeu en pause, fond flouté : Fermer, Relancer, Menu, Précédent / Suivant |
+| Paramètres | `UBoardSettingsWidget` (`WBP_Settings`), `UBoardGameUserSettings` | Mode d'affichage, résolution, volumes ; ouverts depuis l'écran titre |
+| Canal de volume | `FBoardVolumeChannel` | Volume réglable par le joueur (une Sound Class), déclaré dans Project Settings > Board Audio |
 
 ## Maintenance de ces fichiers
 
 - Si un changement rend un CLAUDE.md faux (nouveau dossier, nouvelle règle, nouvelle entité), le mettre à jour **dans le même commit**.
-- Quand un dossier grossit ou a ses propres règles, proposer un CLAUDE.md dédié et l'ajouter à l'Index. Pistes : `Turns/`, `Entities/`, `Board/`, `Items/`, `Camera/`, `UI/` (documenté pour l'instant dans `Progression/CLAUDE.md` et `MainMenu/CLAUDE.md`).
+- Quand un dossier grossit ou a ses propres règles, proposer un CLAUDE.md dédié et l'ajouter à l'Index. Pistes : `Turns/`, `Entities/`, `Board/`, `Items/`, `Camera/`.
 - Garder ces fichiers **courts** : règles et pointeurs, pas de documentation exhaustive.
 - Après modification d'un CLAUDE.md, mettre à jour sa copie dans le Project claude.ai (même chemin, ex. `PlagueTaleGO/CLAUDE.md`) si le Project est attaché à la session.

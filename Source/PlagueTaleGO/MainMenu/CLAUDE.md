@@ -1,8 +1,9 @@
-# Source/PlagueTaleGO/MainMenu (+ UI/MenuButton*) — Menu principal et sélection des niveaux
+# Source/PlagueTaleGO/MainMenu — Menu principal et sélection des niveaux
 
 > Lire d'abord `/CLAUDE.md` (racine) puis `/Source/PlagueTaleGO/CLAUDE.md` (normes C++).
-> Ce fichier couvre la map du menu (`L_MainMenu`) : écran titre, sélection des niveaux sur un rail, rapprochement sur
-> une zone, lancement d'un niveau, et le bouton générique des menus (`UI/MenuButtonWidget`, `UI/MenuButtonStyle`).
+> Ce fichier couvre la map du menu (`L_MainMenu`) : écran titre, paramètres, sélection des niveaux sur un rail,
+> rapprochement sur une zone, lancement d'un niveau.
+> Widgets génériques (bouton, ligne d'option, écran navigable) et panneau des paramètres : `UI/CLAUDE.md`.
 > Le passage d'un niveau à l'autre (fondu, sauvegarde, séquence) est dans `Progression/CLAUDE.md`.
 > Branche de développement : `feature/MainMenu`.
 
@@ -12,9 +13,9 @@
   par-dessus. Le fond est le décor, posé librement par les GA / LD.
 - Enchaînement :
   ```
-  Title ──Jouer (fondu au noir)──► LevelSelect ──clic zone / Entrée──► LevelFocus ──Commencer──► Launching ──► niveau
-    ▲                                 │   ▲                                │
-    └──Retour / Échap (fondu)─────────┘   └────────Quitter / Échap─────────┘
+  Settings ◄──Paramètres── Title ──Jouer (fondu au noir)──► LevelSelect ──clic zone / Entrée──► LevelFocus ──Commencer──► Launching ──► niveau
+     └──Retour / Échap──────► ▲                                 │   ▲                                │
+                              └──Retour / Échap (fondu)─────────┘   └────────Quitter / Échap─────────┘
   Écran de fin d'un niveau > Menu ──► L_MainMenu directement sur LevelSelect, caméra sur le niveau quitté
   ```
 - **Sélection** : les niveaux sont des zones posées le long d'un fil (une spline). La caméra glisse sur ce rail et
@@ -24,12 +25,14 @@
 - **Rapprochement** : blend de caméra vers la caméra de la zone (`FocusCamera`), panneau d'infos (numéro, nom, état)
   avec Commencer / Quitter.
 - **Lancement** : l'interface disparaît, fondu au noir image + son (`UBoardLevelFlowSubsystem::OpenLevel`).
+- **Paramètres** : panneau par-dessus la caméra du titre (`UBoardSettingsWidget`, contenu dans `UI/CLAUDE.md`).
 
 ### Entrées
 
 | Action | Souris | Clavier |
 |---|---|---|
-| Choisir un bouton | survol | ↑ ↓ (titre), ← → (panneau d'infos), ZQSD / WASD aussi |
+| Choisir un bouton | survol | ↑ ↓ (titre, paramètres), ← → (panneau d'infos), ZQSD / WASD aussi |
+| Changer une option (paramètres) | flèches ◀ ▶ | ← → |
 | Valider | clic | Entrée, Espace |
 | Retour | bouton Retour / Quitter | Échap, Retour arrière |
 | Niveau suivant / précédent | molette (1 cran = 1 niveau), flèches à l'écran | ↑ ↓ |
@@ -40,20 +43,19 @@
 
 ```
 MainMenu/
-  MainMenuTypes.h                 EMainMenuScreen, EMenuLevelState, FMainMenuTimings (durées réglées dans BP_MainMenuGameMode)
+  MainMenuTypes.h                 EMainMenuScreen (dont Settings), EMenuLevelState, FMainMenuTimings (durées réglées dans BP_MainMenuGameMode)
   MainMenuGameMode.h/.cpp         AMainMenuGameMode : pas de pion ; trouve la caméra du titre (tag) et le rail, appelle StartMenu
   MainMenuSubsystem.h/.cpp        UMainMenuSubsystem (World) : écran courant, caméra active, zones, sélection, demandes Request*
   MainMenuPlayerController.h/.cpp AMainMenuPlayerController : Enhanced Input → écran affiché ou subsystem ; clic / glisser ; survol
-  MainMenuHUD.h/.cpp              AMainMenuHUD : un widget par écran (TMap), fondu d'entrée de la map
+  MainMenuHUD.h/.cpp              AMainMenuHUD : un widget par écran (TMap), fondu d'entrée de la map, OnBackRequested → RequestBack
   MenuLevelRail.h/.cpp            AMenuLevelRail (placé) : spline + caméra qui glisse dessus, lissage, bornes, glisser
   MenuLevelNode.h/.cpp            AMenuLevelNode (placé, un par niveau) : map, ClickVolume, FocusCamera, visuels par Component Tags
-  UI/MainMenuScreenWidget.h/.cpp  UMainMenuScreenWidget : base d'un écran, navigation clavier sans focus Slate, OnShown
+  UI/MainMenuScreenWidget.h/.cpp  UMainMenuScreenWidget : base d'un écran du menu (GetMenu) ; navigation : UMenuScreenWidget (UI/)
   UI/MainMenuTitleWidget.h/.cpp   Écran titre : PlayButton, SettingsButton, QuitButton
   UI/MainMenuLevelSelectWidget    Sélection : NextLevelButton, PreviousLevelButton, BackButton?, LevelNameText?
   UI/MainMenuLevelInfoWidget      Panneau d'infos : StartButton, BackButton, LevelNumberText?, LevelNameText?, StatusText?
-UI/ (partagé avec les futurs menus)
-  MenuButtonWidget.h/.cpp         UMenuButtonWidget : bouton générique (surlignage souris / clavier, indisponible, sons par tag)
-  MenuButtonStyle.h/.cpp          UMenuButtonStyle (Data Asset) : police, couleurs, fonds, marges, taille minimale
+UI/ et Settings/ (documentés dans UI/CLAUDE.md)
+  MenuScreenWidget, MenuNavigableWidget, MenuButtonWidget, MenuButtonStyle, MenuOptionWidget ; Settings/UI/BoardSettingsWidget (écran Settings)
 Hors des dossiers : UBoardLevelFlowSubsystem (OpenLevel, IsLevelUnlocked, ConsumeMenuReturn, fondu audio),
   UBoardLevelSequence::GetPackageName (sans préfixe PIE), AudioTags (Audio.Menu.*), UBoardSubsystem (pas d'erreur hors plateau)
 ```
@@ -84,6 +86,9 @@ UMainMenuSubsystem ─► SetScreen (seul endroit) ─► OnScreenChanged ─►
 - **Le rail ne décide rien** : le subsystem lui donne une distance (aimantation) ou un glissement ; il lisse et borne.
 - **Clavier sans focus Slate** : boutons non focusables, toutes les touches passent par Enhanced Input. Chaque écran tient
   une liste ordonnée de boutons et un index surligné ; le survol souris déplace le surlignage. Pas de CommonUI (§ 9).
+  Mécanisme commun à tous les menus : `UMenuScreenWidget` (`UI/CLAUDE.md`).
+- **Bouton Retour d'un écran** : l'écran diffuse `OnBackRequested`, `AMainMenuHUD` le transmet à `RequestBack` (même effet
+  qu'Échap). Un écran comme les paramètres ne dépend donc pas du menu.
 - **Clic sur une zone** : seul son `ClickVolume` est testé (`UPrimitiveComponent::LineTraceComponent`), zone par zone :
   le décor ne bloque jamais le clic, aucun canal de collision à configurer.
 
@@ -111,12 +116,12 @@ UMainMenuSubsystem ─► SetScreen (seul endroit) ─► OnScreenChanged ─►
 | `Levels/MainMenu/L_MainMenu` | World Settings > GameMode Override = `BP_MainMenuGameMode` ; scène : § 6 |
 | `Blueprints/MainMenu/BP_MainMenuGameMode` | Controller / HUD = les BP du menu, `Default Pawn Class` = None, `Title Camera Tag`, `Timings` (fondu titre, blend du rapprochement, fondu du lancement optionnel) |
 | `Blueprints/MainMenu/BP_MainMenuPlayerController` | `IMC_Menu`, les 5 actions, `Drag Threshold` |
-| `Blueprints/MainMenu/BP_MainMenuHUD` | `Screen Widget Classes` : Title → `WBP_MainMenuTitle`, LevelSelect → `WBP_LevelSelect`, LevelFocus → `WBP_LevelInfo` (Launching : aucun, l'interface disparaît) |
+| `Blueprints/MainMenu/BP_MainMenuHUD` | `Screen Widget Classes` : Title → `WBP_MainMenuTitle`, Settings → `WBP_Settings`, LevelSelect → `WBP_LevelSelect`, LevelFocus → `WBP_LevelInfo` (Launching : aucun, l'interface disparaît) |
 | `Blueprints/MainMenu/BP_MenuLevelRail` / `BP_MenuLevelNode` | Visuels et réglages par défaut (vitesse d'aimantation, sens du glisser…) |
 | `Input/MainMenu/` | `IA_MenuNavigate` (Axis2D, Pressed), `IA_MenuConfirm` / `IA_MenuBack` (Pressed), `IA_MenuScroll` (Axis1D), `IA_MenuPointer` (bouton gauche) ; `IMC_Menu` : flèches / ZQSD / WASD avec *Swizzle YXZ* (+ *Negate*), Entrée, Espace, Échap, Retour arrière, molette, clic gauche |
-| `UI/WBP_MenuButton` | Size Box `SizeBox` (optionnel) > Button `Button` (**Is Focusable décoché**) > TextBlock `Label` |
+| `UI/WBP_MenuButton` | Size Box `SizeBox` (optionnel) > Button `Button` (**Is Focusable décoché**) > TextBlock `Label` (autres widgets génériques : `UI/CLAUDE.md` § 5) |
 | `UI/Styles/` | Data Assets `Menu Button Style` (un par famille de boutons) |
-| `UI/MainMenu/` | `WBP_MainMenuTitle`, `WBP_LevelSelect`, `WBP_LevelInfo` (noms des widgets : § 2) |
+| `UI/MainMenu/` | `WBP_MainMenuTitle` (`SettingsButton` : `Click Sound` vide), `WBP_LevelSelect`, `WBP_LevelInfo` (noms des widgets : § 2) |
 
 ## 6. Construire la scène du menu (LD / GA, sans code)
 
@@ -146,28 +151,28 @@ UMainMenuSubsystem ─► SetScreen (seul endroit) ─► OnScreenChanged ─►
 **Ajouter un niveau au menu** : l'ajouter à `DA_LevelSequence` (`Progression/CLAUDE.md`), puis poser un `BP_MenuLevelNode`
 dans `L_MainMenu` avec ce `Level`, sur le rail. Sans zone : log `[MainMenu] … sans zone dans le menu`, niveau non sélectionnable.
 
-**Ajouter un écran** (ex. paramètres, prochaine feature)
-1. Une valeur dans `EMainMenuScreen` ; une sous-classe C++ de `UMainMenuScreenWidget` (boutons en `BindWidget`,
-   `SetNavigableButtons` dans `NativeOnInitialized`, `HandleBack` si besoin) ; son WBP.
+**Ajouter un écran** (ex. crédits)
+1. Une valeur **à la fin** de `EMainMenuScreen` ; une sous-classe C++ de `UMainMenuScreenWidget` (boutons en `BindWidget`,
+   `SetNavigableButtons` dans `NativeOnInitialized`, bouton Retour → `RequestBack()`) ; son WBP.
+   Écran réutilisable hors du menu : hériter directement de `UMenuScreenWidget` (ex. `UBoardSettingsWidget`).
 2. Les transitions dans `UMainMenuSubsystem` : une demande `Request*` qui vérifie l'écran courant puis `SetScreen`
-   (ou `FadeToScreen` / `BlendToViewTarget` si la caméra change). Paramètres : brancher `RequestOpenSettings` (placeholder actuel).
+   (ou `FadeToScreen` / `BlendToViewTarget` si la caméra change), et le retour dans `RequestBack`.
 3. L'entrée dans `BP_MainMenuHUD` > `Screen Widget Classes`. Mettre à jour le schéma du § 1.
-   Si l'écran doit aussi s'ouvrir en jeu (pause), il ne dépendra pas de `UMainMenuSubsystem` : à concevoir avec la feature.
 
 **Afficher une nouvelle info dans le panneau** (ex. objectifs) : la donnée vient d'un système de jeu (`UBoardLevelFlowSubsystem`,
 sauvegarde…), exposée en `BlueprintPure`. Dans `UMainMenuLevelInfoWidget` : un `UPROPERTY(meta = (BindWidgetOptional))`
 rempli dans `Refresh()` ; dans `WBP_LevelInfo`, le widget de même nom.
 
-**Ajouter un bouton à un écran** : un `WBP_MenuButton` dans le WBP, le membre `BindWidget` dans la classe C++, son
-`OnClicked` → une demande au subsystem, et l'ajouter à `SetNavigableButtons` (ordre = ordre de navigation clavier).
-Un bouton hors de cette liste se surligne seul au survol (ex. flèches du rail).
+**Ajouter un bouton à un écran** : un `WBP_MenuButton` (ou `WBP_MenuIconButton`) dans le WBP, le membre `BindWidget` dans
+la classe C++, son `OnClicked` → une demande au subsystem, et l'ajouter à `SetNavigableButtons` (ordre = ordre de
+navigation clavier). Un bouton hors de cette liste se surligne seul au survol (ex. flèches du rail).
 
 **Nouveau style de bouton** : `UI/Styles/` > clic droit > Miscellaneous > Data Asset > `Menu Button Style`, puis le choisir
 dans `Style` des instances. Recompiler le WBP pour rafraîchir l'aperçu après modification de l'asset.
 
 **Ajouter un son de menu** : tag `Audio.Menu.*` (recette de `Audio/CLAUDE.md`), joué par `PlayMenuSound` dans le subsystem,
 ou réglé sur un bouton (`Hover Sound`, `Click Sound`, `Denied Sound`). Vider le `Click Sound` d'un bouton dont l'action joue
-déjà un son de transition (Jouer, flèches, Commencer, Quitter).
+déjà un son de transition (Jouer, Paramètres, flèches, Commencer, Quitter).
 
 **Changer la règle de déblocage** : uniquement `UBoardLevelFlowSubsystem::IsLevelUnlocked`. Faire valider par les GD.
 
@@ -199,6 +204,8 @@ Le menu lit l'état des niveaux à son ouverture : après une commande de progre
 | 30/11/2026 | Musique du menu = Ambient Sound posé dans la map | Convention audio du projet ; pas de musique par écran pour l'instant |
 | 30/11/2026 | Fondu de lancement réglable séparément (`Launch Fade Duration`) | Demande de l'équipe |
 | 30/11/2026 | Paramètres = bouton cliquable branché sur `RequestOpenSettings` (log + son de refus) | Point d'accroche de la feature suivante |
+| 06/12/2026 | Écran `Settings` depuis le titre, même caméra, sans fondu ; widget indépendant du menu (`UI/CLAUDE.md`) | Choix de l'équipe (paramètres au titre uniquement) |
+| 06/12/2026 | Navigation des écrans extraite dans `UMenuScreenWidget` ; bouton Retour = `OnBackRequested` relayé par le HUD | Partagée avec les paramètres et la pause |
 
 ## 10. Pièges UE rencontrés
 
@@ -223,7 +230,6 @@ Le menu lit l'état des niveaux à son ouverture : après une commande de progre
 
 ## 11. Questions ouvertes
 
-- Menu des paramètres (prochaine feature) : accessible aussi en jeu (pause) ? Si oui, le sortir de `UMainMenuSubsystem`.
 - Objectifs par niveau dans le panneau (façon Hitman GO) : à définir par les GD.
 - Musique différente par écran (titre / sélection / rapprochement) : non demandée, faisable dans le subsystem avec fondu enchaîné.
 - Plusieurs chapitres (plusieurs rails / boîtes) : non prévu, la séquence est une liste plate.
