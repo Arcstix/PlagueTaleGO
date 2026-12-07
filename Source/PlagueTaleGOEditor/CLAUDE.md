@@ -52,7 +52,8 @@ cases voisines) ; si la souris saute une case ou passe en diagonale, le chemin e
 couleur du type (`Editor Color`) ; flèche = entité (sa direction) ; losange = objet ; croix / trait gris = supprimé au
 Submit ; carré fin à la couleur du type = case modifiée, pas encore soumise (nouvelle, type, entités, objets, réglages
 ou liens : `UBoardLayoutDraft::GetModifiedCells`) ; carré cyan = sélection ; jaune = sous la souris ; pendant Ctrl + glisser,
-les cases touchées sont encadrées de la couleur du type appliqué. Si tous les types gardent la couleur blanche par défaut,
+les cases touchées sont encadrées de la couleur du type appliqué ; barre bleue en travers d'un lien d'une sortie = porte
+(seulement si le brouillon contient une Créature, comme en jeu). Si tous les types gardent la couleur blanche par défaut,
 le point central ne change pas au changement de type : donner une `Editor Color` distincte à chaque type.
 Visée d'un lien : près du centre d'une case (30 % de `CellSize`) on vise la case ; vers le bord, entre deux cases
 reliées, on vise le lien (surligné en jaune). Shift + clic sans bouger efface la cible visée ; Shift + glisser n'efface que des cases. Un tracé entier (appui → relâchement) = une seule étape Ctrl+Z.
@@ -179,7 +180,7 @@ Convention d'assets : `Content/Data/Nodes/DA_Node_<Nom>`, `Content/Data/Entities
 
 | Tag | Testé par | Effet |
 |---|---|---|
-| `Board.Node.Exit` | `ABoardNode::IsExit` → `UGameFlowSubsystem` (victoire) | Atteindre la case fait gagner |
+| `Board.Node.Exit` | `ABoardNode::IsExit` → `UGameFlowSubsystem` (victoire) ; `AExitDoor::ComputePlacements` (portes) | Atteindre la case fait gagner. Niveau avec une Créature : une porte par lien de la sortie, ouvertes quand tous les points de spawn sont neutralisés |
 | `Board.Node.Blocked` | `ABoardNode::IsBlocked` → `UBoardSubsystem::TryMovePawn`, `FindPath` | Case infranchissable |
 
 `ABoardNode::SetBlocked` pose un blocage **temporaire en jeu** (non sauvegardé), indépendant du tag.
@@ -429,6 +430,7 @@ ne pourrait plus être converti.
 | 12/11/2026 | Interface de l'outil en anglais uniquement (panneau, messages de validation, métadonnées des Data Assets du plateau) ; pas de traduction française | Choix de l'équipe : la localisation native UE (Localization Dashboard, `.po`) était trop lourde à maintenir. Les textes restent en `LOCTEXT` : une traduction reste possible plus tard sans toucher au code |
 | 12/11/2026 | Logs, aide des commandes console et commentaires restent en français | Destinés aux programmeurs de l'équipe |
 | 15/11/2026 | Objets (règles de jeu) : 1) quand le joueur se déplace sur une case objet, sa première action au prochain tour est de l'utiliser, avant de pouvoir se déplacer dans le même tour ; 2) le nombre d'utilisations d'une case objet est une règle de l'objet, choisie par le GD : une seule fois, X fois, ou à chaque passage sur la case ; épuisée, la case redevient normale ; 3) le joueur étant obligé de se déplacer après l'utilisation, il ne peut pas être encore sur la case à la fin du tour suivant (y revenir plus tard = nouveau passage) ; 4) un ennemi ne peut pas aller sur une case objet | Règles validées par l'équipe ; réglage prévu dans le Data Asset d'objet (`UBoardItemType` : `bUnlimitedUses`, `MaxUses`) ; interdiction des ennemis à appliquer dans `UBoardSubsystem::TryMovePawn` et `FindPath` |
+| 05/12/2026 | Portes des sorties placées automatiquement : une par lien de chaque sortie (`AExitDoor::ComputePlacements`, règle partagée jeu / aperçu) ; réglage manuel `UExitNodeSettings::DoorSide` supprimé | Le réglage limitait chaque sortie à une porte, posée à la main ; chaque accès à la sortie est maintenant fermé visuellement |
 
 ## 10. Pièges UE rencontrés
 

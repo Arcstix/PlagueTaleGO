@@ -27,6 +27,9 @@ public:
 	// Cases éclairées dans Context.Direction
 	virtual TArray<ABoardNode*> Use(const FBoardItemUseContext& Context) override;
 
+	// Effet de jeu : prévient les récepteurs de lumière de la case (tête de Créature, point de spawn…)
+	virtual void ApplyToNode(ABoardNode* Node) override;
+
 	// --- Réglages ---
 
 	UFUNCTION(BlueprintPure, Category = "Item")

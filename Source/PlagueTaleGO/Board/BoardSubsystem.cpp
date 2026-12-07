@@ -10,6 +10,8 @@
 #include "EngineUtils.h"
 #include "PlagueTaleGO/Items/BoardItemPickup.h"
 #include "PlagueTaleGO/Level/Definitions/BoardItemType.h"
+#include "HAL/IConsoleManager.h"
+#include "PlagueTaleGO/Board/BoardLightReceiver.h"
 
 void UBoardSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
@@ -19,6 +21,7 @@ void UBoardSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	Occupancy.Reset();
 	PawnToNode.Reset();
 	NodeItems.Reset();
+	NodeBlockers.Reset();
 
 	// 1. Le Board du niveau (grille + layout)
 	TActorIterator<ABoard> BoardIt(&InWorld);
@@ -163,11 +166,12 @@ EMoveResult UBoardSubsystem::CanMovePawn(ABoardPawn* Pawn, ABoardNode* InTargetN
 	{
 		return EMoveResult::NotAdjacent;
 	}
-	if (InTargetNode->IsBlocked())
+	if (IsNodeBlocked(InTargetNode))
 	{
 		return EMoveResult::Blocked;
 	}
-	if (IsOccupied(InTargetNode))
+	// Case occupée : refusée, sauf si le pion a le droit d'y entrer (la Créature sur le joueur)
+	if (IsOccupied(InTargetNode) && !Pawn->CanEnterCellOf(GetPawnOn(InTargetNode)))
 	{
 		return EMoveResult::Occupied;
 	}
@@ -199,7 +203,7 @@ bool UBoardSubsystem::IsExit(const ABoardNode* Node) const
 TArray<ABoardNode*> UBoardSubsystem::FindPath(ABoardNode* From, ABoardNode* To, bool bAvoidOccupied) const
 {
 	TArray<ABoardNode*> Path;
-	if (!From || !To || From == To || To->IsBlocked())
+	if (!From || !To || From == To || IsNodeBlocked(To))
 	{
 		return Path;
 	}
@@ -226,7 +230,7 @@ TArray<ABoardNode*> UBoardSubsystem::FindPath(ABoardNode* From, ABoardNode* To, 
 			}
 			if (Next != To)
 			{
-				if (Next->IsBlocked())
+				if (IsNodeBlocked(Next))
 				{
 					continue;
 				}
@@ -261,8 +265,99 @@ TArray<ABoardNode*> UBoardSubsystem::FindPath(ABoardNode* From, ABoardNode* To, 
 	return Path;
 }
 
+TArray<ABoardNode*> UBoardSubsystem::FindPathAStar(ABoardNode* From, ABoardNode* To, bool bAvoidOccupied) const
+{
+	TArray<ABoardNode*> Path;
+	if (!From || !To || From == To || IsNodeBlocked(To))
+	{
+		return Path;
+	}
+
+	// Distance de Manhattan : jamais plus grande que le vrai chemin (pas de diagonale) → A* trouve le plus court
+	const FIntPoint Goal = To->GetGridCoord();
+	auto Heuristic = [Goal](const ABoardNode* Node)
+	{
+		const FIntPoint Delta = Goal - Node->GetGridCoord();
+		return FMath::Abs(Delta.X) + FMath::Abs(Delta.Y);
+	};
+
+	// File de priorité (tas) : la case la plus prometteuse d'abord (F = G + H) ;
+	// à égalité, celle déjà la plus avancée (G le plus grand), pour aller droit au but
+	struct FOpenEntry
+	{
+		ABoardNode* Node;
+		int32 F;
+		int32 G;
+	};
+	auto Better = [](const FOpenEntry& A, const FOpenEntry& B)
+	{
+		return A.F < B.F || (A.F == B.F && A.G > B.G);
+	};
+
+	TArray<FOpenEntry> Open;
+	TMap<ABoardNode*, int32> BestCost;      // coût le plus bas connu depuis From
+	TMap<ABoardNode*, ABoardNode*> CameFrom; // case précédente sur ce meilleur chemin
+
+	Open.HeapPush({ From, Heuristic(From), 0 }, Better);
+	BestCost.Add(From, 0);
+
+	bool bFound = false;
+	while (Open.Num() > 0)
+	{
+		FOpenEntry Current;
+		Open.HeapPop(Current, Better);
+
+		if (Current.Node == To)
+		{
+			bFound = true;
+			break;
+		}
+
+		// Entrée périmée : un chemin moins cher vers cette case a été trouvé depuis
+		if (Current.G > BestCost.FindRef(Current.Node))
+		{
+			continue;
+		}
+
+		for (ABoardNode* Next : GetNeighbors(Current.Node))   // seulement les cases reliées
+		{
+			if (!Next || IsNodeBlocked(Next))
+			{
+				continue;
+			}
+			if (bAvoidOccupied && Next != To && IsOccupied(Next))
+			{
+				continue;
+			}
+
+			const int32 Cost = Current.G + 1;   // chaque pas coûte 1 (un coût par case pourra venir ici)
+			const int32* Known = BestCost.Find(Next);
+			if (Known && *Known <= Cost)
+			{
+				continue;
+			}
+
+			BestCost.Add(Next, Cost);
+			CameFrom.Add(Next, Current.Node);
+			Open.HeapPush({ Next, Cost + Heuristic(Next), Cost }, Better);
+		}
+	}
+
+	if (!bFound)
+	{
+		return Path;
+	}
+
+	// Remonte de l'arrivée au départ (départ exclu)
+	for (ABoardNode* Node = To; Node != From; Node = CameFrom.FindChecked(Node))
+	{
+		Path.Insert(Node, 0);
+	}
+	return Path;
+}
+
 TArray<ABoardNode*> UBoardSubsystem::GetNodesInDirection(const ABoardNode* Origin, EBoardDirection Direction,
-	int32 Range, bool bStopAtGap) const
+                                                         int32 Range, bool bStopAtGap) const
 {
 	TArray<ABoardNode*> Result;
 	if (!Origin || Range <= 0)
@@ -399,3 +494,146 @@ EMoveResult UBoardSubsystem::TryMovePawn(ABoardPawn* Pawn, ABoardNode* InTargetN
 	OnPawnMoved.Broadcast(Pawn, FromNode, InTargetNode);
 	return EMoveResult::Accepted;
 }
+
+// ---------------------------------------------------------------------------
+// Bloqueurs de case
+// ---------------------------------------------------------------------------
+void UBoardSubsystem::AddNodeBlocker(ABoardNode* Node, UObject* Source)
+{
+	if (!Node || !Source)
+	{
+		return;
+	}
+	NodeBlockers.FindOrAdd(Node).Sources.AddUnique(Source);
+}
+
+void UBoardSubsystem::RemoveNodeBlocker(ABoardNode* Node, UObject* Source)
+{
+	FNodeBlockers* Found = NodeBlockers.Find(Node);
+	if (!Found)
+	{
+		return;
+	}
+	Found->Sources.Remove(Source);
+	if (Found->Sources.IsEmpty())
+	{
+		NodeBlockers.Remove(Node);
+	}
+}
+
+void UBoardSubsystem::RemoveAllBlockersFrom(UObject* Source)
+{
+	for (auto It = NodeBlockers.CreateIterator(); It; ++It)
+	{
+		It->Value.Sources.Remove(Source);
+		if (It->Value.Sources.IsEmpty())
+		{
+			It.RemoveCurrent();
+		}
+	}
+}
+
+bool UBoardSubsystem::HasNodeBlocker(const ABoardNode* Node) const
+{
+	const FNodeBlockers* Found = NodeBlockers.Find(Node);
+	if (!Found)
+	{
+		return false;
+	}
+	for (const TWeakObjectPtr<UObject>& Source : Found->Sources)
+	{
+		if (Source.IsValid())
+		{
+			return true;   // une source détruite ne compte plus
+		}
+	}
+	return false;
+}
+
+bool UBoardSubsystem::IsNodeBlocked(const ABoardNode* Node) const
+{
+	return Node && (Node->IsBlocked() || HasNodeBlocker(Node));
+}
+
+// ---------------------------------------------------------------------------
+// Récepteurs de lumière
+// ---------------------------------------------------------------------------
+void UBoardSubsystem::RegisterLightReceiver(ABoardNode* Node, UObject* Receiver)
+{
+	if (!Node || !Receiver || !Receiver->Implements<UBoardLightReceiver>())
+	{
+		return;
+	}
+	LightReceivers.FindOrAdd(Node).Receivers.AddUnique(Receiver);
+}
+
+TArray<UObject*> UBoardSubsystem::GetLightReceiversAt(const ABoardNode* Node) const
+{
+	TArray<UObject*> Result;
+
+	// 1. Les pions qui occupent la case (la tête d'une Créature, pas son corps : le corps n'occupe rien)
+	if (const FNodeOccupants* Occupants = Occupancy.Find(Node))
+	{
+		for (ABoardPawn* Pawn : Occupants->Entities)
+		{
+			if (Pawn && Pawn->Implements<UBoardLightReceiver>())
+			{
+				Result.Add(Pawn);
+			}
+		}
+	}
+
+	// 2. Les récepteurs enregistrés, encore vivants
+	if (const FNodeLightReceivers* Registered = LightReceivers.Find(Node))
+	{
+		for (const TWeakObjectPtr<UObject>& Receiver : Registered->Receivers)
+		{
+			if (Receiver.IsValid())
+			{
+				Result.AddUnique(Receiver.Get());
+			}
+		}
+	}
+	return Result;
+}
+
+// ---------------------------------------------------------------------------
+// Commande console (hors Shipping) : Board.TestPath X1 Y1 X2 Y2
+// Compare FindPath (largeur) et FindPathAStar sur deux cases du plateau.
+// ---------------------------------------------------------------------------
+#if !UE_BUILD_SHIPPING
+static FAutoConsoleCommandWithWorldAndArgs GBoardTestPathCommand(
+	TEXT("Board.TestPath"),
+	TEXT("Board.TestPath X1 Y1 X2 Y2 : compare FindPath and FindPathAStar between two cells."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UBoardSubsystem* Board = World ? World->GetSubsystem<UBoardSubsystem>() : nullptr;
+		if (!Board || Args.Num() < 4)
+		{
+			UE_LOG(LogPlagueTaleGO, Warning, TEXT("[Board] Usage : Board.TestPath X1 Y1 X2 Y2"));
+			return;
+		}
+
+		ABoardNode* From = Board->GetNodeAt(FIntPoint(FCString::Atoi(*Args[0]), FCString::Atoi(*Args[1])));
+		ABoardNode* To = Board->GetNodeAt(FIntPoint(FCString::Atoi(*Args[2]), FCString::Atoi(*Args[3])));
+		if (!From || !To)
+		{
+			UE_LOG(LogPlagueTaleGO, Warning, TEXT("[Board] TestPath : case introuvable."));
+			return;
+		}
+
+		auto Describe = [](const TArray<ABoardNode*>& Path)
+		{
+			TArray<FString> Parts;
+			for (const ABoardNode* Node : Path)
+			{
+				const FIntPoint Coord = Node->GetGridCoord();
+				Parts.Add(FString::Printf(TEXT("(%d, %d)"), Coord.X, Coord.Y));
+			}
+			return FString::Printf(TEXT("%d pas : %s"), Path.Num(), *FString::Join(Parts, TEXT(" ")));
+		};
+
+		UE_LOG(LogPlagueTaleGO, Log, TEXT("[Board] FindPath      %s"), *Describe(Board->FindPath(From, To)));
+		UE_LOG(LogPlagueTaleGO, Log, TEXT("[Board] FindPathAStar %s"), *Describe(Board->FindPathAStar(From, To)));
+	}));
+#endif

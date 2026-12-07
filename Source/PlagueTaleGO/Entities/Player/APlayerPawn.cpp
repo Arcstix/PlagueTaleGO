@@ -5,6 +5,7 @@
 #include "PlagueTaleGO/PlagueTaleGO.h"
 #include "PlayerPlacementSettings.h"
 #include "Engine/World.h"
+#include "PlagueTaleGO/Entities/Creature/CreaturePawn.h"
 
 APlayerPawn::APlayerPawn()
 {
@@ -29,6 +30,13 @@ void APlayerPawn::ApplyPlacementSettings(const UBoardPlacementSettings* Settings
 		BlueDustTrail->SetTrailLength(PlayerSettings->TrailLength);
 		UE_LOG(LogPlagueTaleGO, Log, TEXT("[BlueDust] Durée de la trace remplacée par le niveau : %d"), PlayerSettings->TrailLength);
 	}
+}
+
+bool APlayerPawn::CanEnterCellOf(const ABoardPawn* Occupant) const
+{
+	// Seule la tête occupe une case : le corps est bloqué (IsNodeBlocked) et refusé avant ce test
+	const ACreaturePawn* Creature = Cast<ACreaturePawn>(Occupant);
+	return Creature && Creature->IsActive();
 }
 
 

@@ -2,111 +2,68 @@
 
 #include "EngineUtils.h"
 #include "PlagueTaleGO/PlagueTaleGO.h"
-#include "PlagueTaleGO/Board/BoardNode.h"
-#include "PlagueTaleGO/Board/BoardSubsystem.h"
-#include "PlagueTaleGO/Entities/Player/APlayerPawn.h"
-#include "PlagueTaleGO/Entities/Statue/AWormPawn.h"
-#include "PlagueTaleGO/Turns/GameFlowSubsystem.h"
+#include "PlagueTaleGO/Entities/Creature/CreaturePawn.h"
 
 void UEnemyTurnState::Enter()
 {
-	Statue = FindWorm();
-	if (!Statue)
+	Creatures.Reset();
+	PendingCreatures.Reset();
+
+	for (TActorIterator<ACreaturePawn> It(GetWorld()); It; ++It)
 	{
-		UE_LOG(LogPlagueTaleGO, Log, TEXT("[EnemyTurn] Aucune statue : tour passé."));
+		Creatures.Add(*It);
+	}
+
+	if (Creatures.IsEmpty())
+	{
+		UE_LOG(LogPlagueTaleGO, Log, TEXT("[EnemyTurn] Aucune Créature : tour passé."));
 		Finish();
 		return;
 	}
 
-	ABoardNode* NextNode = FindNextStep(Statue);
-	if (!NextNode || !MoveWorm(NextNode))
+	// 1. Toutes attendues, toutes écoutées AVANT d'en lancer une seule
+	for (ACreaturePawn* Creature : Creatures)
 	{
-		Finish();
-		return;
+		PendingCreatures.Add(Creature);
+		Creature->OnTurnFinished.AddDynamic(this, &UEnemyTurnState::HandleCreatureTurnFinished);
 	}
 
-	// Sinon : on attend HandleStatueMoveFinished
+	// 2. Toutes lancées dans la même image : elles bougent en même temps
+	bStarting = true;
+	for (ACreaturePawn* Creature : Creatures)
+	{
+		Creature->StartTurn();
+	}
+	bStarting = false;
+
+	// 3. Toutes ont fini immédiatement (retirées, bloquées…)
+	if (PendingCreatures.IsEmpty())
+	{
+		Finish();
+	}
 }
 
 void UEnemyTurnState::Exit()
 {
 	// Toujours se désabonner : l'ancien état ne doit plus recevoir d'événements
-	if (Statue)
+	for (ACreaturePawn* Creature : Creatures)
 	{
-		Statue->OnMoveFinished.RemoveDynamic(this, &UEnemyTurnState::HandleStatueMoveFinished);
+		if (Creature)
+		{
+			Creature->OnTurnFinished.RemoveDynamic(this, &UEnemyTurnState::HandleCreatureTurnFinished);
+		}
 	}
+	Creatures.Reset();
+	PendingCreatures.Reset();
 }
 
-// ---------------------------------------------------------------------------
-// 1. Trouver la statue
-// ---------------------------------------------------------------------------
-AWormPawn* UEnemyTurnState::FindWorm() const
+void UEnemyTurnState::HandleCreatureTurnFinished(ACreaturePawn* Creature)
 {
-	UWorld* World = GetWorld();
-	if (!World)
+	PendingCreatures.Remove(Creature);
+
+	// Pendant le lancement, c'est Enter qui vérifie à la fin
+	if (!bStarting && PendingCreatures.IsEmpty())
 	{
-		return nullptr;
-	}
-
-	// Parcourt tous les AStatuePawn du niveau : on s'arrête au premier
-	for (TActorIterator<AWormPawn> It(World); It; ++It)
-	{
-		return *It;
-	}
-	return nullptr;
-}
-
-// ---------------------------------------------------------------------------
-// 2 + 3. Les deux cases, puis le chemin
-// ---------------------------------------------------------------------------
-ABoardNode* UEnemyTurnState::FindNextStep(const AWormPawn* InStatue) const
-{
-	const APlayerPawn* Player = GetOwner()->GetPlayerPawn();
-	const UBoardSubsystem* Board = GetOwner()->GetBoard();
-	if (!InStatue || !Player || !Board)
-	{
-		return nullptr;
-	}
-
-	ABoardNode* StatueNode = InStatue->GetCurrentNode();
-	ABoardNode* PlayerNode = Player->GetCurrentNode();
-
-	// true : contourne les cases occupées (sauf celle du joueur, l'arrivée), a rediscuter avec les GD
-	const TArray<ABoardNode*> Path = Board->FindPath(StatueNode, PlayerNode, true);
-	if (Path.IsEmpty())
-	{
-		UE_LOG(LogPlagueTaleGO, Log, TEXT("[EnemyTurn] Aucun chemin de %s vers le joueur."),
-			*GetNameSafe(StatueNode));
-		return nullptr;
-	}
-
-	const FIntPoint Coord = Path[0]->GetGridCoord();
-	UE_LOG(LogPlagueTaleGO, Log, TEXT("[EnemyTurn] %s vise %s (%d, %d)"),
-		*GetNameSafe(InStatue), *GetNameSafe(Path[0]), Coord.X, Coord.Y);
-
-	return Path[0];
-}
-
-bool UEnemyTurnState::MoveWorm(ABoardNode* TargetNode)
-{
-	// On s'abonne AVANT de bouger : on ne peut pas rater la fin du mouvement
-	Statue->OnMoveFinished.AddDynamic(this, &UEnemyTurnState::HandleStatueMoveFinished);
-
-	const EMoveResult Result = Statue->RequestMove(TargetNode);
-	if (Result != EMoveResult::Accepted)
-	{
-		UE_LOG(LogPlagueTaleGO, Log, TEXT("[EnemyTurn] Déplacement refusé : %s"),
-			*UEnum::GetValueAsString(Result));
-		Statue->OnMoveFinished.RemoveDynamic(this, &UEnemyTurnState::HandleStatueMoveFinished);
-		return false;
-	}
-	return true;
-}
-
-void UEnemyTurnState::HandleStatueMoveFinished(ABoardPawn* MovedPawn)
-{
-	if (MovedPawn == Statue)
-	{
-		Finish();   
+		Finish();
 	}
 }

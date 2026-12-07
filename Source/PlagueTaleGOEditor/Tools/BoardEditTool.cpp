@@ -1,10 +1,12 @@
 ﻿#include "BoardEditTool.h"
 #include "BoardDraftChange.h"
 #include "PlagueTaleGOEditor/PlagueTaleGOEditor.h"
+#include "PlagueTaleGO/Entities/Creature/CreaturePlacementSettings.h"
 #include "PlagueTaleGOEditor/Definitions/BoardDefinitionRegistry.h"
 #include "PlagueTaleGOEditor/Mode/BoardEditorMode.h"
 #include "PlagueTaleGOEditor/Mode/BoardLayoutDraft.h"
 #include "PlagueTaleGO/Board/Board.h"
+#include "PlagueTaleGO/Board/ExitDoor.h"
 #include "PlagueTaleGO/Level/BoardPlacementSettings.h"
 #include "PlagueTaleGO/Level/Definitions/BoardNodeType.h"
 #include "PlagueTaleGO/Level/Definitions/BoardEntityType.h"
@@ -43,6 +45,13 @@ namespace
 	const FLinearColor SelectionColor(0.f, 0.9f, 1.f);        // cyan : case sélectionnée
 	const FLinearColor LinkColor(0.9f, 0.9f, 0.9f);           // blanc : lien
 	const FLinearColor MissingTypeColor(1.f, 0.f, 1.f);       // magenta : type manquant
+	const FLinearColor DetectionPointColor(0.65f, 0.25f, 1.f);   // violet : point de détection d'une Créature
+	const FLinearColor DoorColor(1.f, 0.55f, 0.f);              // orange : porte d'une sortie
+
+	// Barre d'une porte : distance au centre de la sortie (hors du cercle d'état, distincte de la porte
+	// d'une sortie voisine sur le même lien) et demi-longueur, en fraction de CellSize
+	constexpr float DoorOffset = 0.4f;
+	constexpr float DoorHalfLength = 0.2f;
 
 	// Rayon du disque central à la couleur du type, en fraction de CellSize (suit le zoom comme le reste de l'aperçu)
 	constexpr float TypeDotRadius = 0.07f;
@@ -186,6 +195,14 @@ void UBoardCellDetailsProperties::Deselect()
 	}
 }
 
+void UBoardCellDetailsProperties::ToggleCreaturePathEditing()
+{
+	if (ParentTool.IsValid())
+	{
+		ParentTool->ToggleCreaturePathEditing();
+	}
+}
+
 // =====================================================================================
 // Outil : mise en place
 // =====================================================================================
@@ -243,8 +260,15 @@ void UBoardEditTool::Setup()
 		"\n"
 		"Player start, enemies: select the cell, then + in Entities.\n"
 		"\n"
+		"Creature path: select the creature's cell, then Edit Creature Path.\n"
+		"  Click a neighbor of the last cell: extend · click the last cell: remove it.\n"
+		"  Ctrl + click a path cell: toggle a detection point · Shift + click a path cell: cut the path from there.\n"
+		"  Escape (or the button again): stop editing.\n"
+		"\n"
 		"Preview: green circle = valid cell, orange = warning, red = error (blocks Submit).\n"
 		"Center dot = color of the cell type. Arrow = entity (its direction), diamond = item.\n"
+		"Arrows in the entity color = creature path, purple ring = detection point.\n"
+		"Blue bar across a link of an exit = exit door (levels with a creature only, one per link).\n"
 		"Thin square in the type color = modified, not submitted yet.\n"
 		"Grey cross or line = removed on Submit. Cyan square = selection, yellow = under the mouse.\n"
 		"Nothing is changed in the level before Submit.");
@@ -263,6 +287,8 @@ void UBoardEditTool::Shutdown(EToolShutdownType ShutdownType)
 {
 	// Un tracé interrompu par la sortie du mode ne doit pas rester à moitié appliqué
 	CancelStroke();
+
+	StopPathEditing();
 
 	// Mémorise les réglages du pinceau pour la prochaine fois (voir RestoreProperties dans Setup)
 	if (Properties)
@@ -436,6 +462,13 @@ void UBoardEditTool::OnClickPress(const FInputDeviceRay& PressPos)
 	TOptional<FBoardLink> Link;
 	HitTest(Point, Cell, Link);
 
+	// Édition du trajet d'une Créature : le clic modifie le trajet, aucun tracé ne démarre
+	if (PathEditCell.IsSet())
+	{
+		HandlePathClick(Cell);
+		return;
+	}
+
 	// La nature du tracé est fixée à l'appui : Shift = effacer, Ctrl = appliquer le type, sinon tracer
 	const EStrokeKind Kind = bShiftDown ? EStrokeKind::Erase : (bCtrlDown ? EStrokeKind::ApplyType : EStrokeKind::Paint);
 	const bool bCellExists = Draft->GetLayout().HasCell(Cell);
@@ -600,7 +633,14 @@ void UBoardEditTool::OnTerminateDragSequence()
 
 bool UBoardEditTool::ExecuteNestedCancelCommand()
 {
-	// Échap : d'abord le tracé en cours, sinon la sélection
+	// Échap : d'abord l'édition du trajet
+	if (PathEditCell.IsSet())
+	{
+		StopPathEditing();
+		return true;
+	}
+	
+	// Échap : ensuite le tracé en cours, sinon la sélection
 	if (IsStrokeActive())
 	{
 		CancelStroke();
@@ -733,6 +773,7 @@ void UBoardEditTool::SelectCell(FIntPoint Coord)
 
 void UBoardEditTool::ClearSelection()
 {
+	StopPathEditing();
 	SelectedCell.Reset();
 	RefreshDetails();
 }
@@ -866,6 +907,214 @@ void UBoardEditTool::ApplyDetailsToDraft()
 }
 
 // =====================================================================================
+// Trajet de la Créature
+// =====================================================================================
+
+const UCreaturePlacementSettings* UBoardEditTool::FindCreatureSettings(const FBoardLayout& Layout, FIntPoint Coord)
+{
+	const FBoardCell* Cell = Layout.FindCell(Coord);
+	if (!Cell)
+	{
+		return nullptr;
+	}
+	for (const FBoardEntityPlacement& Entity : Cell->Entities)
+	{
+		if (const UCreaturePlacementSettings* Settings = Cast<UCreaturePlacementSettings>(Entity.Settings.Get()))
+		{
+			return Settings;
+		}
+	}
+	return nullptr;
+}
+
+void UBoardEditTool::ToggleCreaturePathEditing()
+{
+	if (PathEditCell.IsSet())
+	{
+		StopPathEditing();
+		return;
+	}
+
+	const UBoardLayoutDraft* Draft = GetDraft();
+	if (!Draft || !SelectedCell.IsSet())
+	{
+		GetToolManager()->DisplayMessage(LOCTEXT("PathNoSelection", "Select the cell of a creature first."), EToolMessageLevel::UserWarning);
+		return;
+	}
+	if (!FindCreatureSettings(Draft->GetLayout(), SelectedCell.GetValue()))
+	{
+		GetToolManager()->DisplayMessage(LOCTEXT("PathNoCreature",
+			"No creature with path settings on this cell (DA_Entity_Creature > Settings Class must be Creature Placement Settings)."),
+			EToolMessageLevel::UserWarning);
+		return;
+	}
+	StartPathEditing(SelectedCell.GetValue());
+}
+
+void UBoardEditTool::StartPathEditing(FIntPoint SpawnCoord)
+{
+	PathEditCell = SpawnCoord;
+	if (Details)
+	{
+		Details->bEditingCreaturePath = true;
+		Details->PathEditingHint = LOCTEXT("PathEditingHint",
+			"Click a neighbor of the last cell: extend the path.\n"
+			"Click the last cell: remove it.\n"
+			"Ctrl + click a path cell: toggle a detection point.\n"
+			"Shift + click a path cell: cut the path from there.\n"
+			"Escape or Edit Creature Path: stop.");
+		NotifyOfPropertyChangeByTool(Details);
+	}
+	UpdateHoverMessage();
+}
+
+void UBoardEditTool::StopPathEditing()
+{
+	if (!PathEditCell.IsSet())
+	{
+		return;
+	}
+	PathEditCell.Reset();
+	if (Details)
+	{
+		Details->bEditingCreaturePath = false;
+		NotifyOfPropertyChangeByTool(Details);
+	}
+	UpdateHoverMessage();
+}
+
+void UBoardEditTool::EditCreaturePath(const FText& Description, TFunctionRef<bool(UCreaturePlacementSettings&)> Edit)
+{
+	UBoardLayoutDraft* Draft = GetDraft();
+	if (!Draft || !PathEditCell.IsSet())
+	{
+		return;
+	}
+	const FIntPoint Spawn = PathEditCell.GetValue();
+
+	ApplyDraftEdit(Description, [Draft, Spawn, &Edit](FBoardLayout& Layout)
+	{
+		FBoardCell* Cell = Layout.FindCell(Spawn);
+		if (!Cell)
+		{
+			return false;
+		}
+		for (FBoardEntityPlacement& Entity : Cell->Entities)
+		{
+			const UCreaturePlacementSettings* Old = Cast<UCreaturePlacementSettings>(Entity.Settings.Get());
+			if (!Old)
+			{
+				continue;
+			}
+			// Copie : l'ancien objet reste intact dans l'état « avant » de l'historique (Ctrl+Z)
+			UCreaturePlacementSettings* New = DuplicateObject<UCreaturePlacementSettings>(Old, Draft);
+			if (!Edit(*New))
+			{
+				return false;
+			}
+			Entity.Settings = New;
+			return true;
+		}
+		return false;
+	});
+}
+
+void UBoardEditTool::HandlePathClick(FIntPoint Cell)
+{
+	const UBoardLayoutDraft* Draft = GetDraft();
+	const UCreaturePlacementSettings* Settings = (Draft && PathEditCell.IsSet())
+		? FindCreatureSettings(Draft->GetLayout(), PathEditCell.GetValue()) : nullptr;
+	if (!Settings)
+	{
+		StopPathEditing();
+		return;
+	}
+
+	const FIntPoint Spawn = PathEditCell.GetValue();
+	const TArray<FIntPoint>& Path = Settings->Path;
+	const int32 IndexInPath = Path.IndexOfByKey(Cell);
+
+	auto Warn = [this](const FText& Text)
+	{
+		GetToolManager()->DisplayMessage(Text, EToolMessageLevel::UserWarning);
+	};
+
+	// Ctrl + clic : ajouter / retirer un point de détection
+	if (bCtrlDown)
+	{
+		if (IndexInPath == INDEX_NONE)
+		{
+			Warn(LOCTEXT("PathDetectionOff", "Ctrl + click a cell of the path to toggle a detection point."));
+			return;
+		}
+		EditCreaturePath(LOCTEXT("Tx_ToggleDetection", "Board: toggle a detection point"), [Cell](UCreaturePlacementSettings& S)
+		{
+			if (S.DetectionPoints.Remove(Cell) == 0)
+			{
+				S.DetectionPoints.Add(Cell);
+			}
+			return true;
+		});
+		return;
+	}
+
+	// Shift + clic : couper le trajet à partir de cette case (comprise)
+	if (bShiftDown)
+	{
+		if (IndexInPath == INDEX_NONE)
+		{
+			Warn(LOCTEXT("PathCutOff", "Shift + click a cell of the path to cut the path from there."));
+			return;
+		}
+		EditCreaturePath(LOCTEXT("Tx_CutPath", "Board: cut the creature path"), [IndexInPath](UCreaturePlacementSettings& S)
+		{
+			for (int32 Index = IndexInPath; Index < S.Path.Num(); ++Index)
+			{
+				S.DetectionPoints.Remove(S.Path[Index]);   // un point de détection ne survit pas à sa case
+			}
+			S.Path.SetNum(IndexInPath);
+			return true;
+		});
+		return;
+	}
+
+	// Clic sur la dernière case : la retirer
+	if (Path.Num() > 0 && Cell == Path.Last())
+	{
+		EditCreaturePath(LOCTEXT("Tx_ShortenPath", "Board: remove the last path cell"), [Cell](UCreaturePlacementSettings& S)
+		{
+			S.Path.Pop();
+			S.DetectionPoints.Remove(Cell);
+			return true;
+		});
+		return;
+	}
+
+	// Clic : prolonger le trajet
+	const FIntPoint Last = Path.Num() > 0 ? Path.Last() : Spawn;
+	if (Cell == Spawn || IndexInPath != INDEX_NONE)
+	{
+		Warn(LOCTEXT("PathAlreadyUsed", "This cell is already on the path: its body would block it."));
+		return;
+	}
+	if (!FBoardLink::AreAdjacent(Last, Cell))
+	{
+		Warn(LOCTEXT("PathNotNeighbor", "Click a neighbor of the last cell of the path (4 directions, no diagonal)."));
+		return;
+	}
+	if (!Draft->GetLayout().HasCell(Cell))
+	{
+		Warn(LOCTEXT("PathNoCell", "There is no cell here: place one first (stop editing the path with Escape)."));
+		return;
+	}
+	EditCreaturePath(LOCTEXT("Tx_ExtendPath", "Board: extend the creature path"), [Cell](UCreaturePlacementSettings& S)
+	{
+		S.Path.Add(Cell);
+		return true;
+	});
+}
+
+// =====================================================================================
 // Survol
 // =====================================================================================
 
@@ -928,6 +1177,13 @@ void UBoardEditTool::UpdateHoverMessage()
 {
 	const UBoardLayoutDraft* Draft = GetDraft();
 	const FText PaintName = NodeTypeLabel(Properties ? Properties->PaintType.Get() : nullptr);
+	if (PathEditCell.IsSet())
+	{
+		GetToolManager()->DisplayMessage(LOCTEXT("HoverPath",
+			"Editing the creature path — Click a neighbor of the last cell: extend · Click the last cell: remove it · Ctrl + click: detection point · Shift + click: cut · Escape: stop"),
+			EToolMessageLevel::UserNotification);
+		return;
+	}
 
 	FText Message;
 	if (!Draft || !HoveredCell.IsSet())
@@ -999,6 +1255,13 @@ void UBoardEditTool::HandleDraftChanged()
 	{
 		RefreshDetails();
 	}
+
+	// La Créature éditée a disparu (case effacée, Ctrl+Z…) : fin de l'édition
+	if (PathEditCell.IsSet() && !FindCreatureSettings(Layout, PathEditCell.GetValue()))
+	{
+		StopPathEditing();
+	}
+	
 	UpdateHoverMessage();
 }
 
@@ -1184,6 +1447,69 @@ void UBoardEditTool::Render(IToolsContextRenderAPI* RenderAPI)
 		if (!Layout.HasCell(Cell.Coord))
 		{
 			DrawCellCross(PDI, CellCenter(Cell.Coord), Size * 0.25f, RemovedColor, 3.f);
+		}
+	}
+
+	// 4 bis. Trajets des Créatures : flèches à la couleur de l'entité, anneau violet = point de détection.
+	//        Pendant l'édition, le trajet édité est plus épais et ses prolongements possibles sont encadrés.
+	for (const FBoardCell& Cell : Layout.Cells)
+	{
+		for (const FBoardEntityPlacement& Entity : Cell.Entities)
+		{
+			const UCreaturePlacementSettings* Settings = Cast<UCreaturePlacementSettings>(Entity.Settings.Get());
+			if (!Settings)
+			{
+				continue;
+			}
+
+			const bool bEdited = PathEditCell.IsSet() && PathEditCell.GetValue() == Cell.Coord;
+			const FLinearColor Color = Entity.Type ? Entity.Type->EditorColor : MissingTypeColor;
+			const FVector PathLift(0.f, 0.f, 3.f);
+
+			FIntPoint Previous = Cell.Coord;
+			for (const FIntPoint& Coord : Settings->Path)
+			{
+				const FVector From = CellCenter(Previous) + PathLift;
+				const FVector To = CellCenter(Coord) + PathLift;
+				const FVector Dir = (To - From).GetSafeNormal();
+				// Raccourcie aux deux bouts pour ne pas cacher les cercles d'état
+				DrawFlatArrow(PDI, From + Dir * Size * 0.12f, To - Dir * Size * 0.12f, Color, Size * 0.08f, bEdited ? 4.f : 2.f);
+				Previous = Coord;
+			}
+
+			for (const FIntPoint& Point : Settings->DetectionPoints)
+			{
+				DrawCircle(PDI, CellCenter(Point) + PathLift, FVector::ForwardVector, FVector::RightVector,
+					DetectionPointColor, Size * 0.4f, 32, SDPG_Foreground, bEdited ? 5.f : 3.f);
+			}
+
+			// Prolongements possibles : voisines existantes de la dernière case, pas encore sur le trajet
+			if (bEdited)
+			{
+				const FIntPoint Last = Settings->Path.Num() > 0 ? Settings->Path.Last() : Cell.Coord;
+				for (const FIntPoint& Offset : { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) })
+				{
+					const FIntPoint Next = Last + Offset;
+					if (Layout.HasCell(Next) && Next != Cell.Coord && !Settings->Path.Contains(Next))
+					{
+						DrawCellSquare(PDI, CellCenter(Next), Size * 0.42f, Color, 2.f);
+					}
+				}
+			}
+		}
+	}
+
+	// 4 ter. Portes des sorties : même règle et même condition qu'en jeu (AExitDoor)
+	if (AExitDoor::LayoutHasCreature(Layout))
+	{
+		for (const FExitDoorPlacement& Door : AExitDoor::ComputePlacements(Layout))
+		{
+			const FIntPoint Offset = BoardDirection::ToGridOffset(Door.Side);
+			const FVector Dir(Offset.X, Offset.Y, 0.f);
+			const FVector Across(-Dir.Y, Dir.X, 0.f);
+			const FVector DoorCenter = CellCenter(Door.ExitCoord) + Dir * Size * DoorOffset;
+			PDI->DrawLine(DoorCenter - Across * Size * DoorHalfLength, DoorCenter + Across * Size * DoorHalfLength,
+				DoorColor, SDPG_Foreground, 6.f);
 		}
 	}
 

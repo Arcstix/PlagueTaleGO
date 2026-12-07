@@ -57,6 +57,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Board|Player")
 	EMoveResult RequestMove(ABoardNode* InTargetNode);
 
+	// Vrai si ce pion peut entrer sur une case occupée par Occupant (ex. la Créature sur la case du joueur).
+	// Par défaut : jamais, une case occupée est refusée.
+	virtual bool CanEnterCellOf(const ABoardPawn* Occupant) const { return false; }
+
 	UPROPERTY(BlueprintAssignable, Category = "Board")
 	FOnEntityMoveFinished OnMoveFinished;
 

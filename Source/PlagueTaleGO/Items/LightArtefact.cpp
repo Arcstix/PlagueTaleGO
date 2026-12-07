@@ -4,6 +4,7 @@
 #include "LightArtefact.h"
 #include "PlagueTaleGO/Board/BoardSubsystem.h"
 #include "PlagueTaleGO/Board/BoardNode.h"
+#include "PlagueTaleGO/Board/BoardLightReceiver.h"
 
 ULightArtefact::ULightArtefact()
 {
@@ -19,6 +20,26 @@ TArray<ABoardNode*> ULightArtefact::Use(const FBoardItemUseContext& Context)
 	}
 	// Le plateau fait le calcul : il est la seule autorité sur la grille
 	return Context.Board->GetNodesInDirection(Context.OriginNode, Context.Direction, Range, bStopAtGap);
+}
+
+void ULightArtefact::ApplyToNode(ABoardNode* Node)
+{
+	UWorld* World = Node ? Node->GetWorld() : nullptr;
+	UBoardSubsystem* Board = World ? World->GetSubsystem<UBoardSubsystem>() : nullptr;
+	if (!Board)
+	{
+		return;
+	}
+
+	// Liste copiée : un récepteur peut quitter la case pendant l'appel (Créature retirée)
+	const TArray<UObject*> Receivers = Board->GetLightReceiversAt(Node);
+	for (UObject* Receiver : Receivers)
+	{
+		if (IBoardLightReceiver* AsReceiver = Cast<IBoardLightReceiver>(Receiver))
+		{
+			AsReceiver->OnLitByArtefact(this, Node);
+		}
+	}
 }
 
 float ULightArtefact::PlayFeedback(const FBoardItemUseContext& Context, const TArray<ABoardNode*>& AffectedNodes)

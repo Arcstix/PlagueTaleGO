@@ -1,0 +1,273 @@
+﻿// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "PlagueTaleGO/Entities/ABoardPawn.h"
+#include "CreatureTypes.h"
+#include "PlagueTaleGO/Board/BoardLightReceiver.h"
+#include "CreaturePawn.generated.h"
+
+class UCreatureEntityType;
+class ACreatureSpawnPoint;
+class ABoardNode;
+class ACreaturePathVisual;
+class UInstancedStaticMeshComponent;
+class UBlueDustTrailComponent;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCreatureLifeStateChanged, ACreaturePawn*, Creature, ECreatureLifeState, NewState);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCreatureTurnFinished, ACreaturePawn*, Creature);
+
+/**
+ * La Créature (appelée « Worm » ou « Ver » dans les anciens documents).
+ * Suit un trajet, détecte le joueur et la poussière bleue, puis les poursuit.
+ * Pour l'instant : pion sans comportement, déplacé par UEnemyTurnState.
+ */
+UCLASS()
+class PLAGUETALEGO_API ACreaturePawn : public ABoardPawn, public IBoardLightReceiver
+{
+	GENERATED_BODY()
+
+public:
+	ACreaturePawn();
+
+	// La Créature peut entrer sur la case du joueur : elle l'attrape
+	virtual bool CanEnterCellOf(const ABoardPawn* Occupant) const override;
+	
+	// --- Cycle de vie ---
+
+	// Place la Créature sur sa case de spawn, au début du trajet, et la rend active
+	void Spawn();
+
+	// Retire la Créature du plateau (case et corps libérés), puis Waiting ou Gone selon le Data Asset et la raison
+	void Remove(ECreatureRemovalReason Reason);
+
+	// Appelé à chaque tour ennemi tant qu'elle attend. Renvoie true si elle vient de réapparaître.
+	bool TickRespawn();
+
+	UFUNCTION(BlueprintPure, Category = "Creature")
+	ECreatureLifeState GetLifeState() const { return LifeState; }
+
+	UFUNCTION(BlueprintPure, Category = "Creature")
+	bool IsActive() const { return LifeState == ECreatureLifeState::Active; }
+
+	// Index dans le trajet de la prochaine case à atteindre (0 = première case après le spawn)
+	int32 GetPathIndex() const { return PathIndex; }
+
+	UFUNCTION(BlueprintPure, Category = "Creature")
+	ECreatureMode GetMode() const { return Mode; }
+
+	// Son point de spawn a été éclairé : elle ne réapparaîtra plus jamais
+	void NeutralizeSpawn();
+
+	bool IsSpawnNeutralized() const { return bSpawnNeutralized; }
+	
+	// UI, sons, effets…
+	UPROPERTY(BlueprintAssignable, Category = "Creature")
+	FOnCreatureLifeStateChanged OnLifeStateChanged;
+
+	// --- Debug (à retirer quand les tâches 20 et 21 seront faites) ---
+	UFUNCTION(CallInEditor, Category = "Creature|Debug")
+	void DebugRemoveEndOfPath();
+
+	UFUNCTION(CallInEditor, Category = "Creature|Debug")
+	void DebugRemoveByArtefact();
+
+	// Debug : affiche dans le log et dessine sur le plateau la zone de détection depuis la tête (5 s)
+	UFUNCTION(CallInEditor, Category = "Creature|Debug")
+	void DebugShowDetectionZone();
+
+	UFUNCTION(CallInEditor, Category = "Creature|Debug")
+	void DebugHideDetectionZone();
+	
+	// Réglages de la Créature (Data Asset) ; nullptr si le pion a été créé avec un type qui n'est pas une Créature
+	const UCreatureEntityType* GetCreatureType() const;
+
+	// Reçoit le trajet et les points de détection du niveau (UCreaturePlacementSettings), avant BeginPlay
+	virtual void ApplyPlacementSettings(const UBoardPlacementSettings* Settings) override;
+
+	const TArray<FIntPoint>& GetPath() const { return Path; }
+	bool IsDetectionPoint(FIntPoint Coord) const { return DetectionPoints.Contains(Coord); }
+
+	// Appelé par le GameMode juste après la création du point de spawn
+	void SetSpawn(ACreatureSpawnPoint* InSpawnPoint, ABoardNode* InSpawnNode);
+
+	ACreatureSpawnPoint* GetSpawnPoint() const { return SpawnPoint; }
+	ABoardNode* GetSpawnNode() const { return SpawnNode; }
+
+	void SetPathVisual(ACreaturePathVisual* InPathVisual) { PathVisual = InPathVisual; }
+	ACreaturePathVisual* GetPathVisual() const { return PathVisual; }
+
+	// --- Corps : cases quittées, bloquées jusqu'au retrait de la Créature ---
+
+	const TArray<TObjectPtr<ABoardNode>>& GetBodyNodes() const { return BodyNodes; }
+	bool IsBodyNode(const ABoardNode* Node) const { return BodyNodes.Contains(Node); }
+
+	// Libère toutes les cases du corps et efface ses segments (retrait de la Créature, tâche 9)
+	void ClearBody();
+
+	// --- Tour ---
+
+	// Lance le tour de la Créature. OnTurnFinished est diffusé à la fin, parfois immédiatement
+	// (Créature retirée, aucun pas possible).
+	void StartTurn();
+
+	bool IsTakingTurn() const { return bTakingTurn; }
+
+	// Diffusé quand la Créature a fini tous ses pas du tour
+	UPROPERTY(BlueprintAssignable, Category = "Creature")
+	FOnCreatureTurnFinished OnTurnFinished;
+
+	// --- Détection ---
+
+	// Direction de la tête : celle de son dernier pas (au spawn : vers la première case du trajet)
+	UFUNCTION(BlueprintPure, Category = "Creature")
+	EBoardDirection GetFacing() const { return Facing; }
+
+	// Cases de la zone de détection autour de Center, tête tournée vers InFacing :
+	// devant, à droite et à gauche (jamais derrière), sans tenir compte des liens
+	TArray<ABoardNode*> GetDetectionNodes(const ABoardNode* Center, EBoardDirection InFacing) const;
+
+	// Même chose avec la direction actuelle de la tête
+	TArray<ABoardNode*> GetDetectionNodes(const ABoardNode* Center) const { return GetDetectionNodes(Center, Facing); }
+
+	// Cible choisie par la dernière détection (case du joueur ou de la trace), nullptr si aucune
+	ABoardNode* GetChaseTarget() const { return ChaseTarget; }
+
+	// Éclairée sur sa tête par le LightArtefact : retirée (réapparition selon le Data Asset)
+	virtual void OnLitByArtefact(UBoardItem* Item, ABoardNode* Node) override;
+	
+protected:
+	virtual void BeginPlay() override;
+
+	// Copies des réglages du niveau (visibles dans le Details en PIE, pour le débogage)
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	TArray<FIntPoint> Path;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	TArray<FIntPoint> DetectionPoints;
+
+	// Point de spawn visible, et sa case (où la Créature réapparaît)
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	TObjectPtr<ACreatureSpawnPoint> SpawnPoint;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	TObjectPtr<ABoardNode> SpawnNode;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	TObjectPtr<ACreaturePathVisual> PathVisual;
+
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	// Segments visibles du corps, en coordonnées monde (ne suivent pas la Créature)
+	UPROPERTY(VisibleAnywhere, Category = "Creature")
+	TObjectPtr<UInstancedStaticMeshComponent> BodySegments;
+
+	// Cases du corps, de la plus ancienne à la plus récente
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	TArray<TObjectPtr<ABoardNode>> BodyNodes;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	ECreatureLifeState LifeState = ECreatureLifeState::Active;   // créée par le GameMode sur son spawn : active
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	ECreatureMode Mode = ECreatureMode::Patrol;
+	
+	// Tours ennemis à attendre avant de réapparaître (état Waiting)
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	int32 RespawnCountdown = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	int32 PathIndex = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	EBoardDirection Facing = EBoardDirection::North;
+
+	// Tours restants avant la détection (mode Detecting)
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	int32 DetectionTurnsLeft = 0;
+
+	// Case autour de laquelle la détection a lieu
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	TObjectPtr<ABoardNode> DetectionCenter;
+
+	// Cible de la poursuite, choisie par la détection
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	TObjectPtr<ABoardNode> ChaseTarget;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	bool bChaseTargetIsPlayer = false;
+
+	// Faux : en route vers la cible (A*). Vrai : arrivée, elle remonte la trace jusqu'au joueur.
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	bool bFollowingTrail = false;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	bool bSpawnNeutralized = false;
+
+	// Nombre de pas autorisés ce tour (tâche 11 : vitesse de Patrol, tâche 14 : vitesse de Chase)
+	virtual int32 GetStepsThisTurn() const;
+
+	// Prochaine case du tour, ou nullptr pour s'arrêter (tâches 11 et 14 : trajet ou poursuite)
+	virtual ABoardNode* ChooseNextStep() const;
+
+	// Appelé quand un pas est terminé. Renvoie false pour finir le tour tout de suite
+	// (point de détection, fin du trajet… tâches 11 et 12).
+	virtual bool OnStepFinished(ABoardNode* ReachedNode);
+
+	// Appelé quand ChooseNextStep ne trouve aucune case : en Chase, nouvelle détection sur place
+	virtual void OnNoStepAvailable();
+	
+private:
+	// Abonné à UBoardSubsystem::OnPawnMoved : la case quittée devient une case du corps
+	UFUNCTION()
+	void HandlePawnMoved(ABoardPawn* MovedPawn, ABoardNode* FromNode, ABoardNode* ToNode);
+
+	// Bloque Node et y pose un segment orienté vers TowardNode
+	void AddBodySegment(ABoardNode* Node, ABoardNode* TowardNode);
+
+	class UBoardSubsystem* GetBoardSubsystem() const;
+
+	void SetLifeState(ECreatureLifeState NewState);
+
+	// Fait le pas suivant, ou finit le tour
+	void ContinueTurn();
+	void FinishTurn();
+
+	// Abonné à son propre OnMoveFinished : enchaîne les pas pendant son tour
+	UFUNCTION()
+	void HandleOwnMoveFinished(ABoardPawn* MovedPawn);
+
+	// Vrai si le joueur est sur Node
+	bool IsPlayerOn(const ABoardNode* Node) const;
+
+	// Facing = direction du pas From → To (si ce sont deux cases voisines)
+	void UpdateFacing(FIntPoint From, FIntPoint To);
+
+	// Passe en mode Detecting sur Center. Délai 0 : détecte tout de suite.
+	// bFromChase : détection du Chase (rien trouvé = Chase perdu, tâche 14) ou du trajet (rien = Patrol)
+	void StartDetecting(ABoardNode* Center, bool bFromChase);
+
+	// Fait la détection et en tire la suite : Chase vers la cible, ou Patrol / retrait si rien n'est trouvé
+	void FinishDetecting();
+
+	// Cherche une cible autour de Center : le joueur en priorité, sinon la plus ancienne trace. Vrai si trouvée.
+	bool Detect(ABoardNode* Center);
+
+	bool bDetectingFromChase = false;
+	
+	bool bTakingTurn = false;
+	int32 StepsLeft = 0;
+
+	// Trace de poussière bleue du joueur (nullptr s'il n'y a pas de joueur)
+	const UBlueDustTrailComponent* GetPlayerTrail() const;
+
+	// Cubes rouges de la prochaine détection (tour du joueur juste avant), et leur retrait
+	void ShowUpcomingDetectionZone();
+	void HideUpcomingDetectionZone();
+
+	// Particules de chaque case de la zone vers la Créature : effet « poussière bleue » sur une case
+	// avec le joueur ou une trace, effet gris sur une case vide
+	void PlayDetectionParticles(const TArray<ABoardNode*>& Zone, const ABoardNode* PlayerNode,
+		const UBlueDustTrailComponent* Trail) const;
+};
