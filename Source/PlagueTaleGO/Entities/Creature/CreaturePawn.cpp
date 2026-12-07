@@ -3,6 +3,7 @@
 
 #include "CreaturePawn.h"
 
+#include "CreatureBodyComponent.h"
 #include "CreaturePathVisual.h"
 #include "CreaturePlacementSettings.h"
 #include "PlagueTaleGO/PlagueTaleGO.h"
@@ -32,6 +33,8 @@ ACreaturePawn::ACreaturePawn()
 
 	// Le clic doit atteindre la case en dessous
 	BodySegments->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	BodyVisual = CreateDefaultSubobject<UCreatureBodyComponent>(TEXT("BodyVisual"));
 }
 
 bool ACreaturePawn::CanEnterCellOf(const ABoardPawn* Occupant) const

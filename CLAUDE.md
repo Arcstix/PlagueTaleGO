@@ -33,6 +33,7 @@ L'équipe utilise l'app Claude, pas Claude Code : les CLAUDE.md ne sont **pas ch
 | `/Source/PlagueTaleGO/Audio/CLAUDE.md` | Système audio : architecture, invariants, recettes, registre des événements sonores |
 | `/Source/PlagueTaleGO/BlueDust/CLAUDE.md` | Poussière bleue (traces du joueur) : règles, API pour le Ver et la Statue, contrat du Niagara, recettes |
 | `/Source/PlagueTaleGO/Progression/CLAUDE.md` | Enchaînement des niveaux (séquence, recommencer, suivant, fondu, sauvegarde, déblocage) et écran de fin de niveau (`UI/`) |
+| `/Source/PlagueTaleGO/Entities/Creature/CLAUDE.md` | La Créature (le Ver) : corps visible (spline, piques, désagrégation), contrat des assets |
 | `/Source/PlagueTaleGO/MainMenu/CLAUDE.md` | Menu principal : écran titre, sélection des niveaux sur un rail, rapprochement, lancement, construction de la scène |
 | `/Source/PlagueTaleGO/UI/CLAUDE.md` | Widgets génériques des menus (bouton, icône, option, slider, selectbox, écran navigable), interface en jeu, menu pause, paramètres (`Settings/`) |
 | `/Source/PlagueTaleGOEditor/CLAUDE.md` | Level Editor : données (`Level/`), outil (module éditeur), invariants, recettes d'extension, décisions |
@@ -99,6 +100,7 @@ Ne pas placer ni régler d'`ABoardNode` à la main : elles sont générées par 
 | `T_` / `T_Icon_` | Texture / icône de bouton | `Assets/Textures/`, `Assets/Textures/Icons/` |
 | `DA_ButtonStyle_` | Style de bouton de menu (Data Asset `Menu Button Style`) | `UI/Styles/` |
 | `DA_LevelSequence` | Ordre des niveaux (un seul) | `Data/Levels/` |
+| `DA_CreatureBody_` | Style du corps de la Créature (Data Asset `Creature Body Style`) | `Data/Creature/` |
 
 - Pour un nouveau type d'asset, suivre la convention UE usuelle (`SM_` Static Mesh, `T_` Texture, `WBP_` Widget, `NS_` Niagara…).
 - `Sandbox/` : tests et prototypes, ne jamais les référencer depuis un niveau ou une classe de production. Le Level Editor ignore les Data Assets de ce dossier.
@@ -145,6 +147,7 @@ Ne pas placer ni régler d'`ABoardNode` à la main : elles sont générées par 
 | Interface en jeu | `UBoardGameHUDWidget` (`WBP_GameHUD`) | Boutons icônes Pause / Relancer pendant la partie |
 | Menu pause | `UBoardPauseMenuWidget` (`WBP_PauseMenu`), `ABoardHUD` | Jeu en pause, fond flouté : Fermer, Relancer, Menu, Précédent / Suivant |
 | Paramètres | `UBoardSettingsWidget` (`WBP_Settings`), `UBoardGameUserSettings` | Mode d'affichage, résolution, volumes ; ouverts depuis l'écran titre |
+| Corps (visible) de la Créature | `UCreatureBodyComponent`, `ACreatureBody`, `UCreatureBodyStyle` | Spline qui suit la tête et piques posés autour ; purement visuel (les cases restent bloquées par `ACreaturePawn`) |
 | Canal de volume | `FBoardVolumeChannel` | Volume réglable par le joueur (une Sound Class), déclaré dans Project Settings > Board Audio |
 
 ## Maintenance de ces fichiers

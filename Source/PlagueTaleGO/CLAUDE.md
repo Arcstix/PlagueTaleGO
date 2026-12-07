@@ -20,7 +20,7 @@ Level/                  Données du Level Editor : FBoardLayout, définitions (D
 Turns/                  Déroulé de la partie : UGameFlowSubsystem (chef d'orchestre), UGameFlowState (base),
                         GameFlowType.h (FPlayerIntent), States/ (un fichier par état)
 Entities/               Pions : ABoardPawn (base abstraite), Player/APlayerPawn (+ UPlayerPlacementSettings),
-                        Statue/AWormPawn (le Ver, malgré le nom du dossier)
+                        Creature/ACreaturePawn (la Créature, le Ver). Corps visible : Entities/Creature/CLAUDE.md
 Player/                 ABoardPlayerController (entrées souris → intentions). Ne pas confondre avec Entities/Player/
 Core/                   ABoardGameMode (fait apparaître les pions, lance la partie, HUD Class = ABoardHUD)
 Progression/            Enchaînement des niveaux : UBoardLevelFlowSubsystem (Game Instance : recommencer, suivant, menu,
@@ -104,7 +104,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 - `meta = (ClampMin = "...")` sur les valeurs numériques réglables.
 - Getters : `UFUNCTION(BlueprintPure)` + `const`, définis directement dans le `.h`.
 
-**Catégories** (sans accents) : `Board`, `Board|Level` (données du layout), `Board|Grid`, `Board|Grid Preview`, `Board|Visuals`, `Board|Edition` (boutons `CallInEditor`), `GameFlow`, `Input`, `Camera`, `Board|Audio` (réglages audio d'un acteur). Data Assets du Level Editor : `Level Editor` (présentation dans l'outil), `Node`, `Node|Visuals`, `Entity`, `Item`, `Audio` (Sound Overrides). Audio : `Audio`, `Audio|Advanced`, `Audio|Defaults`. Poussière bleue : `BlueDust`, `BlueDust|Visuals`, `BlueDust|Debug`, `BlueDust|Niagara Parameters`. Validation : `Validation`. Enchaînement des niveaux : `Progression`, `Transition`. Interface : `UI`. Menu principal : `Menu`, `Menu|Rail`. Style de bouton (Data Asset) : `Text`, `Icon`, `Background`, `Size`. Canaux de volume : `Audio|Volume`.
+**Catégories** (sans accents) : `Board`, `Board|Level` (données du layout), `Board|Grid`, `Board|Grid Preview`, `Board|Visuals`, `Board|Edition` (boutons `CallInEditor`), `GameFlow`, `Input`, `Camera`, `Board|Audio` (réglages audio d'un acteur). Data Assets du Level Editor : `Level Editor` (présentation dans l'outil), `Node`, `Node|Visuals`, `Entity`, `Item`, `Audio` (Sound Overrides). Audio : `Audio`, `Audio|Advanced`, `Audio|Defaults`. Poussière bleue : `BlueDust`, `BlueDust|Visuals`, `BlueDust|Debug`, `BlueDust|Niagara Parameters`. Validation : `Validation`. Enchaînement des niveaux : `Progression`, `Transition`. Interface : `UI`. Menu principal : `Menu`, `Menu|Rail`. Style de bouton (Data Asset) : `Text`, `Icon`, `Background`, `Size`. Canaux de volume : `Audio|Volume`. Corps de la Créature : `Creature|Body` (composant, acteur), `Body|Axis`, `Body|Spikes`, `Body|Spikes|Random Ranges`, `Body|Growth`, `Body|Disintegration` (Data Asset de style).
 
 **Data Assets** : leurs propriétés sont `EditAnywhere` (un Data Asset est une instance : `EditDefaultsOnly` les rendrait non modifiables).
 
@@ -117,7 +117,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 - nouveau fichier : commencer directement par `#pragma once` / les includes (pas de texte « Fill out your copyright notice »).
 
 **Logs** : toujours `UE_LOG(LogPlagueTaleGO, <Niveau>, TEXT("[Tag] message en français"))`.
-- tags existants : `[Board]`, `[GameFlow]`, `[GameMode]`, `[Controller]`, `[PlayerMove]`, `[Validation]`, `[Audio]`, `[BlueDust]`, `[LevelFlow]`, `[HUD]`, `[MainMenu]`, `[UI]`, `[Settings]`.
+- tags existants : `[Board]`, `[GameFlow]`, `[GameMode]`, `[Controller]`, `[PlayerMove]`, `[Validation]`, `[Audio]`, `[BlueDust]`, `[LevelFlow]`, `[HUD]`, `[MainMenu]`, `[UI]`, `[Settings]`, `[Creature]`, `[CreatureBody]`.
 - module éditeur : `UE_LOG(LogBoardEditor, …, TEXT("[BoardEditor] …"))` (`LogPlagueTaleGO` n'est pas exportée).
 - `Error` : niveau mal construit ou situation impossible. `Warning` : anormal mais récupérable. `Log` : événement important (changement d'état, spawn). `Verbose` : détail de debug.
 
@@ -165,7 +165,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 |---|---|---|---|
 | `ABoardPawn` | `Entities/ABoardPawn.h` | — | Base abstraite : occupation, déplacement en lerp (`MoveDuration`), `OnMoveFinished`, `ApplyPlacementSettings` (vide), `EntityType` (type qui l'a créé, renseigné avant `BeginPlay`), `MoveSoundEvent` (son au début d'un déplacement, réglé dans le BP), `GetMoveDuration()` |
 | `APlayerPawn` | `Entities/Player/APlayerPawn.h` | `BP_PlayerPawn` | Identifie le joueur. Porte la poussière bleue (composant `BlueDustTrail`, `GetBlueDustTrail()`) ; réglages du niveau via `UPlayerPlacementSettings` (`DA_Entity_Player` > Settings Class). `MoveSoundEvent` = `Audio.Player.Footstep` dans le BP. Poussière bleue : prototype validé par les GD (27/11/2026) |
-| `AWormPawn` | `Entities/Statue/AWormPawn.h` | `BP_WormPawn` | Le Ver. Classe vide ; `UEnemyTurnState` le fait avancer d'une case vers le joueur. Prototype, à documenter par sa feature (détection de la poussière bleue : `BlueDust/CLAUDE.md`) |
+| `ACreaturePawn` | `Entities/Creature/CreaturePawn.h` | `BP_WormPawn` | La Créature (le Ver) : trajet, détection, poursuite, réapparition (réglages : `DA_Entity_Creature`). Corps visible (spline + piques, désagrégation) : `UCreatureBodyComponent`, voir `Entities/Creature/CLAUDE.md` (07/12/2026). Prototype |
 
 **Objets** : `UBoardItem` est une base abstraite vide. Aucun objet concret. Le layout peut contenir des objets (`FBoardCell::Items`, type `UBoardItemType`), mais rien ne les utilise en jeu : ramassage non implémenté, `PendingItem` jamais renseigné.
 
