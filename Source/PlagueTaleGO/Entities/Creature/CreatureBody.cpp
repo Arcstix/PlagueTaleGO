@@ -143,6 +143,10 @@ void ACreatureBody::Disintegrate(const UStaticMeshComponent* HeadMesh)
 	bDisintegrating = true;
 	DisintegrationAge = 0.f;
 	SetDissolve(0.f);
+#if !UE_BUILD_SHIPPING
+	DebugLoggedQuarter = 0;
+	LogDissolveState(TEXT("Début de la désagrégation"), 0.f, /*bDetailed*/ true);
+#endif
 	UpdateTickState();
 }
 
@@ -347,6 +351,14 @@ void ACreatureBody::UpdateDisintegration(float DeltaSeconds)
 	DisintegrationAge += DeltaSeconds;
 	const float Alpha = FMath::Clamp(DisintegrationAge / FMath::Max(Style->DisintegrationDuration, UE_KINDA_SMALL_NUMBER), 0.f, 1.f);
 	SetDissolve(Alpha);
+#if !UE_BUILD_SHIPPING
+	const int32 Quarter = FMath::FloorToInt(Alpha * 4.f);
+	if (Quarter > DebugLoggedQuarter)
+	{
+		DebugLoggedQuarter = Quarter;
+		LogDissolveState(TEXT("Désagrégation"), Alpha, /*bDetailed*/ false);
+	}
+#endif
 	if (Alpha >= 1.f)
 	{
 		ResetBody();
@@ -399,3 +411,63 @@ void ACreatureBody::UpdateTickState()
 {
 	SetActorTickEnabled(bTrackingHead || !GrowingSpikes.IsEmpty() || bDisintegrating);
 }
+
+// ---------------------------------------------------------------------------
+// Debug TEMPORAIRE : diagnostic du dissolve (à retirer)
+// ---------------------------------------------------------------------------
+#if WITH_EDITOR
+void ACreatureBody::DebugSetDissolve()
+{
+	SetDissolve(DebugDissolveValue);
+	LogDissolveState(TEXT("Debug Set Dissolve"), DebugDissolveValue, /*bDetailed*/ true);
+}
+#endif
+
+#if !UE_BUILD_SHIPPING
+void ACreatureBody::LogDissolveState(const TCHAR* Context, float Value, bool bDetailed) const
+{
+	const FName Parameter = Style ? Style->DissolveParameter : NAME_None;
+	UE_LOG(LogPlagueTaleGO, Log, TEXT("[CreatureBody] %s : %s = %.3f envoyé à %d matériau(x) de piques et %d de tête."),
+		Context, *Parameter.ToString(), Value, SpikeMaterials.Num(), HeadMaterials.Num());
+	if (!bDetailed)
+	{
+		return;
+	}
+
+	for (const UInstancedStaticMeshComponent* Spikes : SpikeComponents)
+	{
+		const UStaticMesh* Mesh = Spikes ? Spikes->GetStaticMesh() : nullptr;
+		if (!Mesh)
+		{
+			continue;
+		}
+		UE_LOG(LogPlagueTaleGO, Log, TEXT("[CreatureBody]   Mesh %s : %d instance(s), Nanite %s, Overlay Material %s"),
+			*Mesh->GetName(), Spikes->GetInstanceCount(), Mesh->IsNaniteEnabled() ? TEXT("oui") : TEXT("non"),
+			*GetNameSafe(Spikes->GetOverlayMaterial()));
+
+		for (int32 Slot = 0; Slot < Spikes->GetNumMaterials(); ++Slot)
+		{
+			const UMaterialInterface* Rendered = Spikes->GetMaterial(Slot);
+			const UMaterialInstanceDynamic* Dynamic = Cast<UMaterialInstanceDynamic>(Rendered);
+			const UMaterialInterface* Parent = Dynamic ? Dynamic->Parent.Get() : Rendered;
+
+			// Interrogé sur le parent : un matériau dynamique accepte une valeur même pour un paramètre qui n'existe pas
+			float ParentValue = 0.f;
+			const bool bParameterExists = Parent && Parent->GetScalarParameterValue(FHashedMaterialParameterInfo(Parameter), ParentValue);
+			float CurrentValue = 0.f;
+			if (Dynamic)
+			{
+				Dynamic->GetScalarParameterValue(FHashedMaterialParameterInfo(Parameter), CurrentValue);
+			}
+
+			UE_LOG(LogPlagueTaleGO, Log,
+				TEXT("[CreatureBody]     Slot %d : rendu %s (dynamique : %s, reçoit la valeur : %s), parent %s, paramètre trouvé : %s (défaut %.3f), valeur actuelle %.3f, Blend Mode %s, Clip %.3f"),
+				Slot, *GetNameSafe(Rendered), Dynamic ? TEXT("oui") : TEXT("non"),
+				Dynamic && SpikeMaterials.Contains(Dynamic) ? TEXT("oui") : TEXT("non"),
+				*GetNameSafe(Parent), bParameterExists ? TEXT("oui") : TEXT("NON"), ParentValue, CurrentValue,
+				Rendered ? *StaticEnum<EBlendMode>()->GetNameStringByValue(static_cast<int64>(Rendered->GetBlendMode())) : TEXT("-"),
+				Rendered ? Rendered->GetOpacityMaskClipValue() : 0.f);
+		}
+	}
+}
+#endif

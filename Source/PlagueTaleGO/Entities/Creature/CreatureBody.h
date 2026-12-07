@@ -43,6 +43,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Creature|Body")
 	bool IsDisintegrating() const { return bDisintegrating; }
 
+	// --- Debug TEMPORAIRE (diagnostic du dissolve, à retirer) ---
+#if WITH_EDITORONLY_DATA
+	UPROPERTY(EditInstanceOnly, Category = "Creature|Body|Debug", meta = (ClampMin = "0", ClampMax = "1.05"))
+	float DebugDissolveValue = 1.f;
+#endif
+
+#if WITH_EDITOR
+	// Fige les piques sur DebugDissolveValue et écrit dans le log l'état de chaque matériau
+	UFUNCTION(CallInEditor, Category = "Creature|Body|Debug")
+	void DebugSetDissolve();
+#endif
+
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "Creature|Body")
 	TObjectPtr<USplineComponent> Axis;
@@ -77,6 +89,11 @@ private:
 	void SetDissolve(float Value);
 	void SpawnDisintegrationParticles(const UStaticMeshComponent* HeadMesh) const;
 	void UpdateTickState();
+
+#if !UE_BUILD_SHIPPING
+	void LogDissolveState(const TCHAR* Context, float Value, bool bDetailed) const;
+	int32 DebugLoggedQuarter = -1;
+#endif
 
 	TWeakObjectPtr<const ABoardPawn> Head;
 	FRandomStream Random;
