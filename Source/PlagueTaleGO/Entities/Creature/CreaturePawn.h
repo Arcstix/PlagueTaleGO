@@ -14,6 +14,7 @@ class ABoardNode;
 class ACreaturePathVisual;
 class UInstancedStaticMeshComponent;
 class UBlueDustTrailComponent;
+class UCreatureBodyComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCreatureLifeStateChanged, ACreaturePawn*, Creature, ECreatureLifeState, NewState);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCreatureTurnFinished, ACreaturePawn*, Creature);
@@ -162,6 +163,10 @@ protected:
 	// Segments visibles du corps, en coordonnées monde (ne suivent pas la Créature)
 	UPROPERTY(VisibleAnywhere, Category = "Creature")
 	TObjectPtr<UInstancedStaticMeshComponent> BodySegments;
+
+	// Corps visible (spline et piques), réglé par son Style dans le BP
+	UPROPERTY(VisibleAnywhere, Category = "Creature")
+	TObjectPtr<UCreatureBodyComponent> BodyVisual;
 
 	// Cases du corps, de la plus ancienne à la plus récente
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
