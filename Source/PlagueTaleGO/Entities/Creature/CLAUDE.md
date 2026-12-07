@@ -6,7 +6,7 @@
 ## Corps visible
 
 Le corps a deux faces séparées :
-- **La règle** (`ACreaturePawn`, inchangé) : chaque case quittée est bloquée (`AddNodeBlocker`), puis libérée par `ClearBody()` au retrait. L'ancien visuel (ISM `BodySegments`, un mesh par case) se désactive en laissant `Body Segment Mesh` vide dans `DA_Entity_Creature`.
+- **La règle** (`ACreaturePawn`) : chaque case quittée est bloquée (`AddBodyNode` → `AddNodeBlocker`), puis libérée par `ClearBody()` au retrait.
 - **Le visuel** (ci-dessous) : une spline à hauteur de tête suit la tête. Des piques sont posés autour, poussent, puis restent immobiles jusqu'au retrait, où le corps et la tête se désagrègent.
 
 ### Fichiers
@@ -44,8 +44,7 @@ CreatureBodyStyle       UCreatureBodyStyle (Data Asset) : tous les réglages. FC
 
 1. Créer `Content/Data/Creature/DA_CreatureBody_<Nom>` (clic droit > Miscellaneous > Data Asset > `Creature Body Style`) et remplir `Spike Meshes`.
 2. `BP_WormPawn` : composant `BodyVisual` > `Style` = ce Data Asset. Le `Mesh` (racine) est la tête.
-3. `DA_Entity_Creature` : laisser `Body Segment Mesh` vide (ancien visuel).
-4. Régler `Axis Height` à la hauteur de la tête, puis le reste à l'œil en PIE (`Seed` fixe pour comparer deux réglages).
+3. Régler `Axis Height` à la hauteur de la tête, puis le reste à l'œil en PIE (`Seed` fixe pour comparer deux réglages).
 
 ### Recettes
 
@@ -57,10 +56,10 @@ CreatureBodyStyle       UCreatureBodyStyle (Data Asset) : tous les réglages. FC
 - 07/12/2026 : spline + ISM, plutôt que PCG (trop lourd pour une construction progressive en jeu) ou `USplineMeshComponent` (déforme un mesh continu, pas des piques séparés).
 - Le corps part du trou du spawn. Cette case reste bloquée par le point de spawn, pas par le corps.
 - Les piques peuvent déborder des cases (réglage à l'œil, choix GD).
+- Ancien visuel du corps (ISM `BodySegments`, un mesh par case, réglages `Body Segment *` de `DA_Entity_Creature`) supprimé le 07/12/2026 : remplacé par ce système.
 - Ombre : les Virtual Shadow Maps gardent en cache l'ombre des objets immobiles, et un changement de matériau ne l'invalide pas. Pendant la désagrégation seulement, les piques et la tête passent en `Shadow Cache Invalidation Behavior = Always` pour que l'ombre suive le dissolve, puis reviennent en `Auto`.
 - Dissolve : la valeur du bruit doit rester entre 0 et 1 (Noise : Levels 1, Turbulence décoché, Output 0–1, puis Saturate). Sinon, une partie du mesh reste entière et disparaît d'un coup à la fin.
 
 ### Pistes (non faites)
 
 - Supports posés sur les murs proches.
-- Supprimer l'ancien visuel `BodySegments` de `ACreaturePawn` (fichier partagé : à coordonner avec l'équipe).
