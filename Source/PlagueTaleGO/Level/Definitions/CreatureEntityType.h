@@ -140,26 +140,6 @@ class PLAGUETALEGO_API UCreatureEntityType : public UBoardEntityType
 		ToolTip = "How long the zone cubes stay visible, then hidden, while blinking."))
 	float DetectionZoneBlinkInterval = 0.4f;
 
-	// Mesh d'un segment de corps, posé sur chaque case quittée par la Créature (orienté dans le sens de la marche)
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
-		ToolTip = "Mesh of a body segment, placed on every cell the creature leaves. Its X axis points in the direction of the move."))
-	TObjectPtr<UStaticMesh> BodySegmentMesh;
-
-	// Matériau du segment (vide = celui du mesh)
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
-		ToolTip = "Material of the body segments. Empty = the mesh's own material."))
-	TObjectPtr<UMaterialInterface> BodySegmentMaterial;
-
-	// Échelle du segment
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
-		ToolTip = "Scale of the body segments."))
-	FVector BodySegmentScale = FVector::OneVector;
-
-	// Hauteur du segment au-dessus du centre de la case (cm)
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
-		Units = "Centimeters", ToolTip = "Height of the body segments above the cell center."))
-	float BodySegmentHeightOffset = 0.f;
-
 	// Particules d'une case de la zone où se trouve le joueur ou une trace de poussière bleue (même aspect que la poussière bleue).
 	// Contrat : paramètre User « TargetPosition » de type Position (voir DetectionParticlesTargetParameter).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (

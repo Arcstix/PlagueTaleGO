@@ -8,7 +8,6 @@
 #include "CreaturePlacementSettings.h"
 #include "PlagueTaleGO/PlagueTaleGO.h"
 #include "PlagueTaleGO/Level/Definitions/CreatureEntityType.h"
-#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/World.h"
 #include "PlagueTaleGO/Board/BoardNode.h"
 #include "PlagueTaleGO/Board/BoardSubsystem.h"
@@ -16,24 +15,12 @@
 #include "PlagueTaleGO/Turns/GameFlowSubsystem.h"
 #include "PlagueTaleGO/BlueDust/BlueDustTrailComponent.h"
 #include "DrawDebugHelpers.h"
-#include "CreaturePathVisual.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 
 ACreaturePawn::ACreaturePawn()
 {
-	BodySegments = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("BodySegments"));
-	BodySegments->SetupAttachment(RootComponent);
-
-	// Les segments restent sur leurs cases quand la Créature avance : transform absolu, instances en monde
-	BodySegments->SetUsingAbsoluteLocation(true);
-	BodySegments->SetUsingAbsoluteRotation(true);
-	BodySegments->SetUsingAbsoluteScale(true);
-
-	// Le clic doit atteindre la case en dessous
-	BodySegments->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-
 	BodyVisual = CreateDefaultSubobject<UCreatureBodyComponent>(TEXT("BodyVisual"));
 }
 
@@ -72,7 +59,7 @@ void ACreaturePawn::Spawn()
 		UpdateFacing(SpawnNode->GetGridCoord(), Path[0]);
 	}
 
-	// Téléportation sur le spawn : pas un déplacement, donc pas de OnPawnMoved ni de segment de corps
+	// Téléportation sur le spawn : pas un déplacement, donc pas de OnPawnMoved ni de case de corps
 	SnapToNode(SpawnNode);
 	SetActorHiddenInGame(false);
 	SetLifeState(ECreatureLifeState::Active);
@@ -312,16 +299,6 @@ void ACreaturePawn::BeginPlay()
 		}
 	}
 
-	// Visuel des segments (Data Asset)
-	if (const UCreatureEntityType* Type = GetCreatureType())
-	{
-		BodySegments->SetStaticMesh(Type->BodySegmentMesh);
-		if (Type->BodySegmentMaterial)
-		{
-			BodySegments->SetMaterial(0, Type->BodySegmentMaterial);
-		}
-	}
-
 	// Chaque déplacement accepté par le Board passe par OnPawnMoved
 	if (UBoardSubsystem* Board = GetBoardSubsystem())
 	{
@@ -365,10 +342,10 @@ void ACreaturePawn::HandlePawnMoved(ABoardPawn* MovedPawn, ABoardNode* FromNode,
 		return;
 	}
 
-	AddBodySegment(FromNode, ToNode);
+	AddBodyNode(FromNode);
 }
 
-void ACreaturePawn::AddBodySegment(ABoardNode* Node, ABoardNode* TowardNode)
+void ACreaturePawn::AddBodyNode(ABoardNode* Node)
 {
 	UBoardSubsystem* Board = GetBoardSubsystem();
 	if (!Board || !Node || BodyNodes.Contains(Node))
@@ -380,22 +357,6 @@ void ACreaturePawn::AddBodySegment(ABoardNode* Node, ABoardNode* TowardNode)
 
 	// Source = la Créature : ClearBody retire tous ses blocages d'un coup, sans toucher au spawn
 	Board->AddNodeBlocker(Node, this);
-
-	if (!BodySegments->GetStaticMesh())
-	{
-		return;   // pas de mesh dans le Data Asset : la case est bloquée, mais rien n'est affiché
-	}
-
-	const UCreatureEntityType* Type = GetCreatureType();
-	const FVector Scale = Type ? Type->BodySegmentScale : FVector::OneVector;
-	const float Height = Type ? Type->BodySegmentHeightOffset : 0.f;
-
-	// Le segment regarde vers la case suivante (axe X du mesh)
-	const FVector Toward = TowardNode ? TowardNode->GetActorLocation() - Node->GetActorLocation() : FVector::ForwardVector;
-	const FRotator Rotation(0.f, Toward.Rotation().Yaw, 0.f);
-
-	const FTransform Transform(Rotation, Node->GetActorLocation() + FVector(0.f, 0.f, Height), Scale);
-	BodySegments->AddInstance(Transform, /*bWorldSpace*/ true);
 }
 
 void ACreaturePawn::ClearBody()
@@ -405,7 +366,6 @@ void ACreaturePawn::ClearBody()
 		Board->RemoveAllBlockersFrom(this);
 	}
 	BodyNodes.Reset();
-	BodySegments->ClearInstances();
 }
 
 // ---------------------------------------------------------------------------
@@ -522,8 +482,7 @@ void ACreaturePawn::UpdateFacing(FIntPoint From, FIntPoint To)
 
 	Facing = Direction;
 
-	// La Créature regarde dans la direction de la tête (axe X du mesh vers Facing).
-	// Les segments du corps ne tournent pas : leur composant a une rotation absolue.
+	// La Créature regarde dans la direction de la tête (axe X du mesh vers Facing)
 	SetActorRotation(FRotator(0.f, BoardDirection::ToYaw(Facing), 0.f));
 }
 

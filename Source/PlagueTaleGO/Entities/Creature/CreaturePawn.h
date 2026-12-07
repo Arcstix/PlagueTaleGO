@@ -12,7 +12,6 @@ class UCreatureEntityType;
 class ACreatureSpawnPoint;
 class ABoardNode;
 class ACreaturePathVisual;
-class UInstancedStaticMeshComponent;
 class UBlueDustTrailComponent;
 class UCreatureBodyComponent;
 
@@ -104,7 +103,7 @@ public:
 	const TArray<TObjectPtr<ABoardNode>>& GetBodyNodes() const { return BodyNodes; }
 	bool IsBodyNode(const ABoardNode* Node) const { return BodyNodes.Contains(Node); }
 
-	// Libère toutes les cases du corps et efface ses segments (retrait de la Créature, tâche 9)
+	// Libère toutes les cases du corps (retrait de la Créature, tâche 9)
 	void ClearBody();
 
 	// --- Tour ---
@@ -159,10 +158,6 @@ protected:
 	TObjectPtr<ACreaturePathVisual> PathVisual;
 
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-
-	// Segments visibles du corps, en coordonnées monde (ne suivent pas la Créature)
-	UPROPERTY(VisibleAnywhere, Category = "Creature")
-	TObjectPtr<UInstancedStaticMeshComponent> BodySegments;
 
 	// Corps visible (spline et piques), réglé par son Style dans le BP
 	UPROPERTY(VisibleAnywhere, Category = "Creature")
@@ -228,8 +223,8 @@ private:
 	UFUNCTION()
 	void HandlePawnMoved(ABoardPawn* MovedPawn, ABoardNode* FromNode, ABoardNode* ToNode);
 
-	// Bloque Node et y pose un segment orienté vers TowardNode
-	void AddBodySegment(ABoardNode* Node, ABoardNode* TowardNode);
+	// Bloque Node : il fait désormais partie du corps
+	void AddBodyNode(ABoardNode* Node);
 
 	class UBoardSubsystem* GetBoardSubsystem() const;
 
