@@ -4,7 +4,8 @@
 > Ce fichier couvre les widgets partagés par tous les menus (bouton, option, slider, selectbox, écran navigable), l'interface en jeu
 > (boutons Pause / Relancer), le menu pause et le panneau des paramètres (`Settings/`).
 > L'écran de fin de niveau (`BoardLevelEndWidget`) est documenté dans `Progression/CLAUDE.md`, les écrans du menu principal
-> dans `MainMenu/CLAUDE.md`. Branche de développement : `feature/submenus-interfaces`.
+> dans `MainMenu/CLAUDE.md`, le thème (tokens, styles, Board Text / Board Panel, animations) dans `UI/Theme/CLAUDE.md`.
+> Branche de développement : `feature/submenus-interfaces`.
 
 ## 1. Fonctionnement (inspiré de Hitman GO)
 
@@ -36,7 +37,8 @@ UI/
   MenuNavigableWidget.h/.cpp   UMenuNavigableWidget : base de tout élément parcouru au clavier (surlignage, disponibilité,
                                sons de survol / refus, Press, Adjust)
   MenuButtonWidget.h/.cpp      UMenuButtonWidget : bouton générique, texte et / ou icône (WBP_MenuButton, WBP_MenuIconButton)
-  MenuButtonStyle.h/.cpp       UMenuButtonStyle (Data Asset) : police, couleurs texte / icône, fonds, marges, tailles
+  Theme/                       Thème : tokens (Project Settings > Board UI Theme), styles (UMenuWidgetStyle, UMenuButtonStyle,
+                               UMenuSliderStyle, UMenuComboBoxStyle, UMenuPanelStyle), Board Text, Board Panel (Theme/CLAUDE.md)
   MenuOptionWidget.h/.cpp      UMenuOptionWidget : ligne « Libellé ◀ Valeur ▶ », courte liste de valeurs (WBP_MenuOption)
   MenuSliderWidget.h/.cpp      UMenuSliderWidget : ligne « Libellé [slider] 70 % », valeur 0..1 par pas (WBP_MenuSlider)
   MenuComboBoxWidget.h/.cpp    UMenuComboBoxWidget : ligne « Libellé [selectbox] », liste déroulante (WBP_MenuComboBox)
@@ -109,7 +111,7 @@ Affichage : UBoardSettingsWidget ─► UGameUserSettings (SetFullscreenMode, Se
 | `UI/Widgets/WBP_MenuIconButton` (parent `MenuButtonWidget`) | Size Box `SizeBox` > Button `Button` (**Is Focusable décoché**) > Image `Icon`. L'icône se choisit par instance (`Icon Brush`), la teinte et la taille viennent du style (`Icon`) |
 | `UI/Widgets/WBP_MenuOption` (parent `MenuOptionWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, Button `PreviousButton`, TextBlock `Value`, Button `NextButton` (les 2 Button : **Is Focusable décoché**) |
 | `UI/Widgets/WBP_MenuSlider` (parent `MenuSliderWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, Slider `Slider` (**Is Focusable décoché** ; *Mouse Uses Step* optionnel, la valeur est arrondie au pas par le C++), TextBlock `Value` (%) |
-| `UI/Widgets/WBP_MenuComboBox` (parent `MenuComboBoxWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, ComboBox (String) `ComboBox` (**Is Focusable décoché**, aucune option par défaut : remplie par le code). Style de la liste et du texte dans le WBP |
+| `UI/Widgets/WBP_MenuComboBox` (parent `MenuComboBoxWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, ComboBox (String) `ComboBox` (**Is Focusable décoché**, aucune option par défaut : remplie par le code). Style de la selectbox et de la liste : `Menu Combo Box Style` (`UI/Theme/CLAUDE.md`), sinon celui du WBP |
 | `UI/HUD/MainMenu/WBP_Settings` (parent `BoardSettingsWidget`) | `WindowModeOption` (WBP_MenuOption), `ResolutionComboBox` (WBP_MenuComboBox), Vertical Box `VolumeList` (vide, rempli au lancement), `BackButton` (WBP_MenuButton) ; Class Defaults : `Volume Slider Class` = `WBP_MenuSlider`, `Volume Steps`, `Resolution Presets` (1920x1080, 2560x1440 ; vide = toutes les résolutions de l'écran). Racine **Not Hit-Testable** |
 | `UI/HUD/Level/WBP_GameHUD` (parent `BoardGameHUDWidget`) | `PauseButton`, `RestartButton` (WBP_MenuIconButton), racine **Not Hit-Testable** |
 | `UI/HUD/Level/WBP_PauseMenu` (parent `BoardPauseMenuWidget`) | Background Blur plein écran ; `ResumeButton`, `RestartButton`, `MenuButton`, `PreviousLevelButton`, `NextLevelButton` (WBP_MenuIconButton) ; optionnels `LevelNumberText`, `LevelNameText`. Navigation horizontale par défaut (`Navigation Axis`) |
@@ -166,6 +168,7 @@ Les Ambient Sounds du niveau sont suspendus en pause : le réglage de la musique
 | 06/12/2026 | Paramètres : volume = slider (pas conservé), mode d'affichage = ◀ ▶, résolution = selectbox | Retour de l'équipe après test (lignes trop génériques) |
 | 06/12/2026 | Résolutions = liste fixe `Resolution Presets` (1920x1080, 2560x1440), vide = détection auto, filtrée à la taille de l'écran | Choix de l'équipe |
 | 06/12/2026 | Selectbox au clavier : ← → changent la valeur sans ouvrir la liste | La liste déroulante passe par le focus Slate, que les menus n'utilisent pas |
+| 08/12/2026 | Apparence des widgets de menu = thème (`UI/Theme/`) : un style par type de widget, animations `HighlightAnim` / `PressAnim`, `Design Preview State` | Intégration de la DA par toute l'équipe (`UI/Theme/CLAUDE.md` § 7) |
 
 ## 8. Pièges UE rencontrés
 

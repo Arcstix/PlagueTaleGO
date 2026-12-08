@@ -55,7 +55,8 @@ MainMenu/
   UI/MainMenuLevelSelectWidget    Sélection : NextLevelButton, PreviousLevelButton, BackButton?, LevelNameText?
   UI/MainMenuLevelInfoWidget      Panneau d'infos : StartButton, BackButton, LevelNumberText?, LevelNameText?, StatusText?
 UI/ et Settings/ (documentés dans UI/CLAUDE.md)
-  MenuScreenWidget, MenuNavigableWidget, MenuButtonWidget, MenuButtonStyle, MenuOptionWidget, MenuSliderWidget, MenuComboBoxWidget ;
+  MenuScreenWidget, MenuNavigableWidget, MenuButtonWidget, MenuOptionWidget, MenuSliderWidget, MenuComboBoxWidget ;
+  UI/Theme/ (styles, tokens, Board Text : UI/Theme/CLAUDE.md) ;
   Settings/UI/BoardSettingsWidget (écran Settings)
 Hors des dossiers : UBoardLevelFlowSubsystem (OpenLevel, IsLevelUnlocked, ConsumeMenuReturn, fondu audio),
   UBoardLevelSequence::GetPackageName (sans préfixe PIE), AudioTags (Audio.Menu.*), UBoardSubsystem (pas d'erreur hors plateau)
@@ -121,7 +122,7 @@ UMainMenuSubsystem ─► SetScreen (seul endroit) ─► OnScreenChanged ─►
 | `Blueprints/MainMenu/BP_MenuLevelRail` / `BP_MenuLevelNode` | Visuels et réglages par défaut (vitesse d'aimantation, sens du glisser…) |
 | `Input/MainMenu/` | `IA_MenuNavigate` (Axis2D, Pressed), `IA_MenuConfirm` / `IA_MenuBack` (Pressed), `IA_MenuScroll` (Axis1D), `IA_MenuPointer` (bouton gauche) ; `IMC_Menu` : flèches / ZQSD / WASD avec *Swizzle YXZ* (+ *Negate*), Entrée, Espace, Échap, Retour arrière, molette, clic gauche |
 | `UI/Widgets/WBP_MenuButton` | Size Box `SizeBox` (optionnel) > Button `Button` (**Is Focusable décoché**) > TextBlock `Label` (autres widgets génériques : `UI/CLAUDE.md` § 5) |
-| `UI/Styles/` | Data Assets `Menu Button Style` (un par famille de boutons) |
+| `UI/Styles/` | Data Assets de style du thème (`Menu Button Style`, un par famille de boutons ; autres styles : `UI/Theme/CLAUDE.md`) |
 | `UI/HUD/MainMenu/` | `WBP_MainMenuTitle`, `WBP_Settings` (`UI/CLAUDE.md` § 5), `WBP_LevelSelect`, `WBP_LevelInfo` (noms des widgets : § 2) |
 
 ## 6. Construire la scène du menu (LD / GA, sans code)
@@ -169,7 +170,7 @@ la classe C++, son `OnClicked` → une demande au subsystem, et l'ajouter à `Se
 navigation clavier). Un bouton hors de cette liste se surligne seul au survol (ex. flèches du rail).
 
 **Nouveau style de bouton** : `UI/Styles/` > clic droit > Miscellaneous > Data Asset > `Menu Button Style`, puis le choisir
-dans `Style` des instances. Recompiler le WBP pour rafraîchir l'aperçu après modification de l'asset.
+dans `Style` des instances. Couleurs et police viennent du thème : `UI/Theme/CLAUDE.md` § 6. L'aperçu se met à jour seul.
 
 **Ajouter un son de menu** : tag `Audio.Menu.*` (recette de `Audio/CLAUDE.md`), joué par `PlayMenuSound` dans le subsystem,
 ou réglé sur un bouton (`Hover Sound`, `Click Sound`, `Denied Sound`). Vider le `Click Sound` d'un bouton dont l'action joue
