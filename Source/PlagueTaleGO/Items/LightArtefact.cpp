@@ -5,6 +5,7 @@
 #include "PlagueTaleGO/Board/BoardSubsystem.h"
 #include "PlagueTaleGO/Board/BoardNode.h"
 #include "PlagueTaleGO/Board/BoardLightReceiver.h"
+#include "PlagueTaleGO/Level/Definitions/BoardItemType.h"
 
 ULightArtefact::ULightArtefact()
 {
@@ -18,9 +19,20 @@ TArray<ABoardNode*> ULightArtefact::Use(const FBoardItemUseContext& Context)
 	{
 		return {};
 	}
+	// Portée réglée dans le Data Asset (UBoardItemType) : illimitée = jusqu'à la dernière case du plateau
+	// dans cette direction. Sans Data Asset (objet créé autrement), la portée du Blueprint sert de secours.
+	int32 EffectiveRange = Range;
+	if (const UBoardItemType* Type = GetItemType())
+	{
+		EffectiveRange = Type->bUnlimitedRange
+			? Context.Board->GetDistanceToBoardEdge(Context.OriginNode, Context.Direction)
+			: Type->Range;
+	}
+
 	// Le plateau fait le calcul : il est la seule autorité sur la grille
-	return Context.Board->GetNodesInDirection(Context.OriginNode, Context.Direction, Range, bStopAtGap);
+	return Context.Board->GetNodesInDirection(Context.OriginNode, Context.Direction, EffectiveRange, bStopAtGap);
 }
+
 
 void ULightArtefact::ApplyToNode(ABoardNode* Node)
 {

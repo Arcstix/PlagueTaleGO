@@ -150,6 +150,14 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Board")
 	TArray<ABoardNode*> FindPathAStar(ABoardNode* From, ABoardNode* To, bool bAvoidOccupied = false) const;
+
+	/**
+	 * FindPathAStar avec des cases préférées : toujours un chemin le plus court en nombre de pas,
+	 * mais à longueur égale celui qui passe par le plus de cases où IsPreferred est vrai.
+	 * (La Créature en Chase préfère les cases avec de la poussière bleue.)
+	 */
+	TArray<ABoardNode*> FindPathAStarPreferring(ABoardNode* From, ABoardNode* To, bool bAvoidOccupied,
+		TFunctionRef<bool(const ABoardNode*)> IsPreferred) const;
 	
 	/**
 	 * Cases dans une direction en croix à partir de Origin (Origin non comprise), SANS tenir compte des liens.
@@ -160,6 +168,13 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Board")
 	TArray<ABoardNode*> GetNodesInDirection(const ABoardNode* Origin, EBoardDirection Direction, int32 Range, bool bStopAtGap) const;
+
+	/**
+	 * Distance (en coordonnées, trous compris) de Origin à la dernière case du plateau dans cette direction.
+	 * 0 s'il n'y a aucune case devant. Passée en Range à GetNodesInDirection : « jusqu'au bord du plateau ».
+	 */
+	UFUNCTION(BlueprintPure, Category = "Board")
+	int32 GetDistanceToBoardEdge(const ABoardNode* Origin, EBoardDirection Direction) const;
 	
 	// --- Objets ---
 

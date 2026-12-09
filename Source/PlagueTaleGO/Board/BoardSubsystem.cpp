@@ -267,18 +267,31 @@ TArray<ABoardNode*> UBoardSubsystem::FindPath(ABoardNode* From, ABoardNode* To, 
 
 TArray<ABoardNode*> UBoardSubsystem::FindPathAStar(ABoardNode* From, ABoardNode* To, bool bAvoidOccupied) const
 {
+	return FindPathAStarPreferring(From, To, bAvoidOccupied, [](const ABoardNode*) { return false; });
+}
+
+TArray<ABoardNode*> UBoardSubsystem::FindPathAStarPreferring(ABoardNode* From, ABoardNode* To, bool bAvoidOccupied,
+	TFunctionRef<bool(const ABoardNode*)> IsPreferred) const
+{
 	TArray<ABoardNode*> Path;
 	if (!From || !To || From == To || IsNodeBlocked(To))
 	{
 		return Path;
 	}
 
-	// Distance de Manhattan : jamais plus grande que le vrai chemin (pas de diagonale) → A* trouve le plus court
+	// Coût d'un pas : 1000, ou 999 sur une case préférée. Le nombre de pas reste le critère principal
+	// (tant qu'un chemin fait moins de 1000 pas) ; à longueur égale, le chemin qui passe par le plus
+	// de cases préférées est le moins cher.
+	constexpr int32 StepCost = 1000;
+	constexpr int32 PreferredStepCost = StepCost - 1;
+
+	// Distance de Manhattan × le plus petit coût d'un pas : jamais plus grande que le vrai coût
+	// (pas de diagonale) → A* trouve le chemin le moins cher
 	const FIntPoint Goal = To->GetGridCoord();
 	auto Heuristic = [Goal](const ABoardNode* Node)
 	{
 		const FIntPoint Delta = Goal - Node->GetGridCoord();
-		return FMath::Abs(Delta.X) + FMath::Abs(Delta.Y);
+		return (FMath::Abs(Delta.X) + FMath::Abs(Delta.Y)) * PreferredStepCost;
 	};
 
 	// File de priorité (tas) : la case la plus prometteuse d'abord (F = G + H) ;
@@ -330,7 +343,7 @@ TArray<ABoardNode*> UBoardSubsystem::FindPathAStar(ABoardNode* From, ABoardNode*
 				continue;
 			}
 
-			const int32 Cost = Current.G + 1;   // chaque pas coûte 1 (un coût par case pourra venir ici)
+			const int32 Cost = Current.G + (IsPreferred(Next) ? PreferredStepCost : StepCost);
 			const int32* Known = BestCost.Find(Next);
 			if (Known && *Known <= Cost)
 			{
@@ -384,6 +397,30 @@ TArray<ABoardNode*> UBoardSubsystem::GetNodesInDirection(const ABoardNode* Origi
 	}
 
 	return Result;
+}
+
+int32 UBoardSubsystem::GetDistanceToBoardEdge(const ABoardNode* Origin, EBoardDirection Direction) const
+{
+	if (!Origin)
+	{
+		return 0;
+	}
+
+	const FIntPoint Start = Origin->GetGridCoord();
+	const FIntPoint Step = BoardDirection::ToGridOffset(Direction);
+
+	// La plus lointaine case alignée avec Origin dans cette direction (trous compris dans la distance)
+	int32 Farthest = 0;
+	for (const TPair<FIntPoint, TObjectPtr<ABoardNode>>& Pair : NodesByCoord)
+	{
+		const FIntPoint Delta = Pair.Key - Start;
+		const int32 Distance = Delta.X * Step.X + Delta.Y * Step.Y;   // distance le long de la direction
+		if (Distance > 0 && Delta == Step * Distance)                // devant Origin, sur sa ligne
+		{
+			Farthest = FMath::Max(Farthest, Distance);
+		}
+	}
+	return Farthest;
 }
 
 void UBoardSubsystem::RegisterItem(ABoardNode* Node, UBoardItemType* Type, ABoardItemPickup* Pickup)

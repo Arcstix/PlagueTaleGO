@@ -204,10 +204,6 @@ protected:
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
 	bool bChaseTargetIsPlayer = false;
 
-	// Plus utilisé : en Chase, elle va directement au joueur (A*), sans remonter la trace. À supprimer.
-	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
-	bool bFollowingTrail = false;
-
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
 	bool bSpawnNeutralized = false;
 
@@ -225,7 +221,7 @@ protected:
 	// (point de détection, fin du trajet… tâches 11 et 12).
 	virtual bool OnStepFinished(ABoardNode* ReachedNode);
 
-	// Appelé quand ChooseNextStep ne trouve aucune case : en Chase (aucun chemin vers le joueur), elle disparaît
+	// Appelé quand ChooseNextStep ne trouve aucune case : en Chase, elle attend sur place le tour suivant
 	virtual void OnNoStepAvailable();
 	
 private:
@@ -248,24 +244,24 @@ private:
 	UFUNCTION()
 	void HandleOwnMoveFinished(ABoardPawn* MovedPawn);
 
+	// Case actuelle du joueur (nullptr s'il n'y a pas de joueur)
+	ABoardNode* GetPlayerNode() const;
+
 	// Vrai si le joueur est sur Node
 	bool IsPlayerOn(const ABoardNode* Node) const;
 
 	// Facing = direction du pas From → To (si ce sont deux cases voisines)
 	void UpdateFacing(FIntPoint From, FIntPoint To);
 
-	// Passe en mode Detecting sur Center. Délai 0 : détecte tout de suite.
-	// bFromChase : détection du Chase (rien trouvé = Chase perdu, tâche 14) ou du trajet (rien = Patrol)
-	void StartDetecting(ABoardNode* Center, bool bFromChase);
+	// Passe en mode Detecting sur Center (seulement depuis un point de détection du trajet)
+	void StartDetecting(ABoardNode* Center);
 
-	// Fait la détection et en tire la suite : Chase vers la cible, ou Patrol / retrait si rien n'est trouvé
+	// Fait la détection et en tire la suite : Chase jusqu'au joueur si quelque chose est trouvé, sinon Patrol
 	void FinishDetecting();
 
 	// Cherche une cible autour de Center : le joueur en priorité, sinon la plus ancienne trace. Vrai si trouvée.
 	bool Detect(ABoardNode* Center);
 
-	bool bDetectingFromChase = false;
-	
 	bool bTakingTurn = false;
 	int32 StepsLeft = 0;
 

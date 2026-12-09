@@ -48,10 +48,8 @@ void ACreaturePawn::Spawn()
 	Mode = ECreatureMode::Patrol;
 	DetectionTurnsLeft = 0;
 	DetectionCenter = nullptr;
-	bDetectingFromChase = false;
 	ChaseTarget = nullptr;
 	bChaseTargetIsPlayer = false;
-	bFollowingTrail = false;
 
 	// Au spawn, la tête regarde vers la première case du trajet
 	if (SpawnNode && Path.Num() > 0)
@@ -460,12 +458,25 @@ void ACreaturePawn::HandleOwnMoveFinished(ABoardPawn* MovedPawn)
 	ContinueTurn();
 }
 
-bool ACreaturePawn::IsPlayerOn(const ABoardNode* Node) const
+ABoardNode* ACreaturePawn::GetPlayerNode() const
 {
 	const UWorld* World = GetWorld();
 	const UGameFlowSubsystem* GameFlow = World ? World->GetSubsystem<UGameFlowSubsystem>() : nullptr;
 	const APlayerPawn* Player = GameFlow ? GameFlow->GetPlayerPawn() : nullptr;
-	return Node && Player && Player->GetCurrentNode() == Node;
+	return Player ? Player->GetCurrentNode() : nullptr;
+}
+
+bool ACreaturePawn::IsPlayerOn(const ABoardNode* Node) const
+{
+	return Node && GetPlayerNode() == Node;
+}
+
+const UBlueDustTrailComponent* ACreaturePawn::GetPlayerTrail() const
+{
+	const UWorld* World = GetWorld();
+	const UGameFlowSubsystem* GameFlow = World ? World->GetSubsystem<UGameFlowSubsystem>() : nullptr;
+	const APlayerPawn* Player = GameFlow ? GameFlow->GetPlayerPawn() : nullptr;
+	return Player ? Player->GetBlueDustTrail() : nullptr;
 }
 
 // ---------------------------------------------------------------------------
@@ -486,13 +497,12 @@ void ACreaturePawn::UpdateFacing(FIntPoint From, FIntPoint To)
 	SetActorRotation(FRotator(0.f, BoardDirection::ToYaw(Facing), 0.f));
 }
 
-void ACreaturePawn::StartDetecting(ABoardNode* Center, bool bFromChase)
+void ACreaturePawn::StartDetecting(ABoardNode* Center)
 {
 	const UCreatureEntityType* Type = GetCreatureType();
 
 	Mode = ECreatureMode::Detecting;
 	DetectionCenter = Center;
-	bDetectingFromChase = bFromChase;
 	DetectionTurnsLeft = Type ? Type->DetectionDelay : 0;
 
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s commence une détection sur %s (délai : %d tour(s))."),
@@ -513,21 +523,15 @@ void ACreaturePawn::FinishDetecting()
 {
 	if (Detect(DetectionCenter))
 	{
-		Mode = ECreatureMode::Chase;   // la poursuite commence au tour suivant
-		bFollowingTrail = false;       // d'abord aller jusqu'à la cible
+		// Joueur ou trace trouvé : elle sait maintenant où est le joueur et le poursuit
+		// jusqu'à l'attraper (ou être éclairée), sans jamais refaire de détection.
+		// La poursuite commence au tour suivant.
+		Mode = ECreatureMode::Chase;
 		return;
 	}
 
-	if (bDetectingFromChase)
-	{
-		// Détection du Chase sans résultat : elle disparaît
-		Remove(ECreatureRemovalReason::ChaseLost);
-	}
-	else
-	{
-		// Détection du trajet sans résultat : elle reprend sa Patrol au tour suivant
-		Mode = ECreatureMode::Patrol;
-	}
+	// Rien trouvé : elle reprend sa Patrol au tour suivant
+	Mode = ECreatureMode::Patrol;
 }
 
 bool ACreaturePawn::Detect(ABoardNode* Center)
@@ -566,14 +570,6 @@ bool ACreaturePawn::Detect(ABoardNode* Center)
 		!ChaseTarget ? TEXT("rien") : (bChaseTargetIsPlayer ? TEXT("le joueur") : *FString::Printf(TEXT("une trace sur %s"), *GetNameSafe(ChaseTarget))));
 
 	return ChaseTarget != nullptr;
-}
-
-const UBlueDustTrailComponent* ACreaturePawn::GetPlayerTrail() const
-{
-	const UWorld* World = GetWorld();
-	const UGameFlowSubsystem* GameFlow = World ? World->GetSubsystem<UGameFlowSubsystem>() : nullptr;
-	const APlayerPawn* Player = GameFlow ? GameFlow->GetPlayerPawn() : nullptr;
-	return Player ? Player->GetBlueDustTrail() : nullptr;
 }
 
 void ACreaturePawn::ShowUpcomingDetectionZone()
@@ -651,7 +647,7 @@ int32 ACreaturePawn::GetStepsThisTurn() const
 	case ECreatureMode::Chase:
 		return Type ? Type->ChaseSpeed : 1;
 	default:
-		return 0;   // Detecting (tâche 12), Chase (tâche 14) : pas encore codés
+		return 0;   // Detecting : elle ne bouge pas
 	}
 }
 
@@ -677,23 +673,19 @@ ABoardNode* ACreaturePawn::ChooseNextStep() const
 		}
 	case ECreatureMode::Chase:
 		{
-			ABoardNode* Current = GetCurrentNode();
-
-			// 1. En route vers la cible : le chemin le plus court, en contournant corps, spawn et cases occupées
-			if (!bFollowingTrail)
+			// Elle connaît la position du joueur : chemin le plus court jusqu'à sa case actuelle,
+			// recalculé à chaque pas, en contournant corps, spawn et cases occupées
+			const UBoardSubsystem* Board = GetBoardSubsystem();
+			ABoardNode* PlayerNode = GetPlayerNode();
+			if (!Board || !PlayerNode)
 			{
-				const UBoardSubsystem* Board = GetBoardSubsystem();
-				if (!Board || !ChaseTarget)
-				{
-					return nullptr;
-				}
-				const TArray<ABoardNode*> Route = Board->FindPathAStar(Current, ChaseTarget, /*bAvoidOccupied*/ true);
-				return Route.IsEmpty() ? nullptr : Route[0];
+				return nullptr;
 			}
-
-			// 2. Sur la trace : la case par laquelle le joueur est reparti (nullptr = la trace s'arrête ici)
+			// À longueur égale, elle préfère le chemin qui passe par le plus de poussière bleue
 			const UBlueDustTrailComponent* Trail = GetPlayerTrail();
-			return Trail ? Trail->GetNextTowardOwner(Current) : nullptr;
+			const TArray<ABoardNode*> Route = Board->FindPathAStarPreferring(GetCurrentNode(), PlayerNode, /*bAvoidOccupied*/ true,
+				[Trail](const ABoardNode* Node) { return Trail && Trail->HasTraceAt(Node); });
+			return Route.IsEmpty() ? nullptr : Route[0];
 		}
 	default:
 		return nullptr;
@@ -714,26 +706,7 @@ bool ACreaturePawn::OnStepFinished(ABoardNode* ReachedNode)
 		return false;
 	}
 
-	// Chase : arrivée sur la case visée
-	if (Mode == ECreatureMode::Chase)
-	{
-		if (!bFollowingTrail && ReachedNode == ChaseTarget)
-		{
-			const UBlueDustTrailComponent* Trail = GetPlayerTrail();
-			if (Trail && Trail->HasTraceAt(ReachedNode))
-			{
-				// La trace est toujours là : elle la remonte jusqu'au joueur, avec les pas qui lui restent
-				bFollowingTrail = true;
-				return true;
-			}
-
-			// La trace a disparu avant son arrivée (ou le joueur n'en a pas laissé) : détection sur cette case
-			StartDetecting(ReachedNode, /*bFromChase*/ true);
-			return false;
-		}
-		return true;
-	}
-
+	// Chase : elle continue vers le joueur avec les pas qui lui restent
 	if (Mode != ECreatureMode::Patrol)
 	{
 		return true;
@@ -746,7 +719,7 @@ bool ACreaturePawn::OnStepFinished(ABoardNode* ReachedNode)
 	// Point de détection : elle s'y arrête, même s'il lui restait des pas, et commence sa détection
 	if (IsDetectionPoint(Reached))
 	{
-		StartDetecting(ReachedNode, /*bFromChase*/ false);
+		StartDetecting(ReachedNode);
 		return false;
 	}
 
@@ -755,9 +728,10 @@ bool ACreaturePawn::OnStepFinished(ABoardNode* ReachedNode)
 
 void ACreaturePawn::OnNoStepAvailable()
 {
-	// Chase : plus de trace à suivre, ou cible devenue inaccessible → nouvelle détection là où elle est
+	// Chase : aucun chemin vers le joueur pour l'instant (corps, autre Créature, case bloquée…).
+	// Elle reste en Chase et attend sur place : elle réessaiera au prochain tour, sans nouvelle détection.
 	if (Mode == ECreatureMode::Chase)
 	{
-		StartDetecting(GetCurrentNode(), /*bFromChase*/ true);
+		UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s : aucun chemin vers le joueur ce tour-ci, elle attend."), *GetName());
 	}
 }

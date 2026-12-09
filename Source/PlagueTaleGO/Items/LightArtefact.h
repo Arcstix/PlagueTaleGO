@@ -40,10 +40,11 @@ public:
 	virtual void StopFeedback(const TArray<ABoardNode*>& AffectedNodes) override;
 
 protected:
-	// Nombre de cases éclairées à partir de la case du joueur (non comprise)
+	// Portée de secours, seulement si l'objet ne vient pas d'un Data Asset.
+	// En jeu, la portée se règle dans le Data Asset (UBoardItemType : Range / Unlimited Range).
 	UPROPERTY(EditDefaultsOnly, Category = "Item", meta = (ClampMin = "1",
-		DisplayName = "Range (cells)",
-		ToolTip = "Number of grid positions lit in the chosen direction, starting next to the player. A position without a cell still counts."))
+		DisplayName = "Fallback Range (cells)",
+		ToolTip = "Used only when the item does not come from a Data Asset. The real range is set in the item's Data Asset (Range / Unlimited Range)."))
 	int32 Range = 3;
 
 	// Vrai : la lumière s'arrête à la première coordonnée sans case.
