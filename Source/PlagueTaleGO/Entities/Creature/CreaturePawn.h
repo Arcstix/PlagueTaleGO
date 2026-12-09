@@ -20,7 +20,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCreatureTurnFinished, ACreaturePa
 
 /**
  * La Créature (appelée « Worm » ou « Ver » dans les anciens documents).
- * Suit un trajet, détecte le joueur et la poussière bleue, puis les poursuit.
+ * Suit un trajet et détecte : le joueur dans sa zone = défaite immédiate (one-shot) ;
+ * une trace de poussière bleue = poursuite du joueur (Chase) jusqu'à l'attraper, être éclairée ou bloquée.
  * Pour l'instant : pion sans comportement, déplacé par UEnemyTurnState.
  */
 UCLASS()
@@ -131,8 +132,13 @@ public:
 	// Même chose avec la direction actuelle de la tête
 	TArray<ABoardNode*> GetDetectionNodes(const ABoardNode* Center) const { return GetDetectionNodes(Center, Facing); }
 
-	// Cible choisie par la dernière détection (case du joueur ou de la trace), nullptr si aucune
+	// Case trouvée par la dernière détection (joueur ou trace), nullptr si aucune.
+	// Déclenche le Chase, mais n'est pas suivie : en Chase, elle va vers la case actuelle du joueur.
 	ABoardNode* GetChaseTarget() const { return ChaseTarget; }
+
+	// Vrai si sa détection a vu le joueur lui-même dans sa zone : one-shot, la partie est perdue
+	UFUNCTION(BlueprintPure, Category = "Creature")
+	bool HasSpottedPlayer() const { return bSpottedPlayer; }
 
 	// Éclairée sur sa tête par le LightArtefact : retirée (réapparition selon le Data Asset)
 	virtual void OnLitByArtefact(UBoardItem* Item, ABoardNode* Node) override;
@@ -198,12 +204,16 @@ protected:
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
 	bool bChaseTargetIsPlayer = false;
 
-	// Faux : en route vers la cible (A*). Vrai : arrivée, elle remonte la trace jusqu'au joueur.
+	// Plus utilisé : en Chase, elle va directement au joueur (A*), sans remonter la trace. À supprimer.
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
 	bool bFollowingTrail = false;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
 	bool bSpawnNeutralized = false;
+
+	// Vrai si une détection a vu le joueur lui-même (pas une trace) : défaite (lu par UGameFlowSubsystem::IsPlayerCaught)
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	bool bSpottedPlayer = false;
 
 	// Nombre de pas autorisés ce tour (tâche 11 : vitesse de Patrol, tâche 14 : vitesse de Chase)
 	virtual int32 GetStepsThisTurn() const;
@@ -215,7 +225,7 @@ protected:
 	// (point de détection, fin du trajet… tâches 11 et 12).
 	virtual bool OnStepFinished(ABoardNode* ReachedNode);
 
-	// Appelé quand ChooseNextStep ne trouve aucune case : en Chase, nouvelle détection sur place
+	// Appelé quand ChooseNextStep ne trouve aucune case : en Chase (aucun chemin vers le joueur), elle disparaît
 	virtual void OnNoStepAvailable();
 	
 private:
