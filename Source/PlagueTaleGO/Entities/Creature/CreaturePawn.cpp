@@ -15,6 +15,7 @@
 #include "PlagueTaleGO/Turns/GameFlowSubsystem.h"
 #include "PlagueTaleGO/BlueDust/BlueDustTrailComponent.h"
 #include "DrawDebugHelpers.h"
+#include "Engine/Engine.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -50,6 +51,7 @@ void ACreaturePawn::Spawn()
 	DetectionCenter = nullptr;
 	ChaseTarget = nullptr;
 	bChaseTargetIsPlayer = false;
+	bSpottedPlayer = false;
 
 	// Au spawn, la tête regarde vers la première case du trajet
 	if (SpawnNode && Path.Num() > 0)
@@ -523,7 +525,25 @@ void ACreaturePawn::FinishDetecting()
 {
 	if (Detect(DetectionCenter))
 	{
-		// Joueur ou trace trouvé : elle sait maintenant où est le joueur et le poursuit
+		// Le joueur LUI-MÊME est dans la zone (pas seulement sa poussière bleue) : one-shot, défaite.
+		// La Créature ne change pas d'état de partie elle-même (invariant : seul UGameFlowSubsystem le fait) :
+		// elle lève bSpottedPlayer, que UGameFlowSubsystem::IsPlayerCaught lit à la fin du tour ennemi → UDefeatState.
+		if (bChaseTargetIsPlayer)
+		{
+			bSpottedPlayer = true;
+			UE_LOG(LogPlagueTaleGO, Warning, TEXT("[Creature] %s voit le joueur sur %s : one-shot, défaite."),
+				*GetName(), *GetNameSafe(ChaseTarget));
+#if !UE_BUILD_SHIPPING
+			if (GEngine)
+			{
+				GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor::Red,
+					FString::Printf(TEXT("[Creature] %s a vu le joueur : ONE-SHOT, défaite"), *GetName()));
+			}
+#endif
+			return;
+		}
+
+		// Seulement une trace : elle sait maintenant où est le joueur et le poursuit
 		// jusqu'à l'attraper (ou être éclairée), sans jamais refaire de détection.
 		// La poursuite commence au tour suivant.
 		Mode = ECreatureMode::Chase;

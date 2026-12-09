@@ -22,7 +22,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCreatureTurnFinished, ACreaturePa
  * La Créature (appelée « Worm » ou « Ver » dans les anciens documents).
  * Suit un trajet et détecte : le joueur dans sa zone = défaite immédiate (one-shot) ;
  * une trace de poussière bleue = poursuite du joueur (Chase) jusqu'à l'attraper, être éclairée ou bloquée.
- * Pour l'instant : pion sans comportement, déplacé par UEnemyTurnState.
+ * Joue son tour elle-même (StartTurn), lancée par UEnemyTurnState. Elle ne décide jamais de la défaite :
+ * UGameFlowSubsystem::IsPlayerCaught lit sa case et HasSpottedPlayer().
  */
 UCLASS()
 class PLAGUETALEGO_API ACreaturePawn : public ABoardPawn, public IBoardLightReceiver
@@ -256,7 +257,7 @@ private:
 	// Passe en mode Detecting sur Center (seulement depuis un point de détection du trajet)
 	void StartDetecting(ABoardNode* Center);
 
-	// Fait la détection et en tire la suite : Chase jusqu'au joueur si quelque chose est trouvé, sinon Patrol
+	// Fait la détection et en tire la suite : joueur vu = one-shot (bSpottedPlayer), trace = Chase, rien = Patrol
 	void FinishDetecting();
 
 	// Cherche une cible autour de Center : le joueur en priorité, sinon la plus ancienne trace. Vrai si trouvée.
