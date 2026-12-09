@@ -36,7 +36,7 @@ void AMainMenuHUD::HandleScreenChanged(EMainMenuScreen NewScreen, EMainMenuScree
 {
 	if (ActiveScreen)
 	{
-		ActiveScreen->SetVisibility(ESlateVisibility::Collapsed);
+		ActiveScreen->HideScreen();
 	}
 
 	ActiveScreen = GetOrCreateScreenWidget(NewScreen);
@@ -45,9 +45,7 @@ void AMainMenuHUD::HandleScreenChanged(EMainMenuScreen NewScreen, EMainMenuScree
 		return;
 	}
 	// SelfHitTestInvisible : les zones vides du widget laissent passer les clics vers le monde 3D (zones des niveaux)
-	ActiveScreen->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-	ActiveScreen->OnScreenShown();
-	ActiveScreen->NotifyShown();
+	ActiveScreen->ShowScreen(ESlateVisibility::SelfHitTestInvisible);
 }
 
 void AMainMenuHUD::HandleScreenBackRequested(UMenuScreenWidget* Screen)

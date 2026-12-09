@@ -123,7 +123,7 @@ UMainMenuSubsystem ─► SetScreen (seul endroit) ─► OnScreenChanged ─►
 | `Input/MainMenu/` | `IA_MenuNavigate` (Axis2D, Pressed), `IA_MenuConfirm` / `IA_MenuBack` (Pressed), `IA_MenuScroll` (Axis1D), `IA_MenuPointer` (bouton gauche) ; `IMC_Menu` : flèches / ZQSD / WASD avec *Swizzle YXZ* (+ *Negate*), Entrée, Espace, Échap, Retour arrière, molette, clic gauche |
 | `UI/Widgets/WBP_MenuButton` | Size Box `SizeBox` (optionnel) > Button `Button` (**Is Focusable décoché**) > TextBlock `Label` (autres widgets génériques : `UI/CLAUDE.md` § 5) |
 | `UI/Styles/` | Data Assets de style du thème (`Menu Button Style`, un par famille de boutons ; autres styles : `UI/Theme/CLAUDE.md`) |
-| `UI/HUD/MainMenu/` | `WBP_MainMenuTitle`, `WBP_Settings` (`UI/CLAUDE.md` § 5), `WBP_LevelSelect`, `WBP_LevelInfo` (noms des widgets : § 2) |
+| `UI/HUD/MainMenu/` | `WBP_MainMenuTitle`, `WBP_Settings` (`UI/CLAUDE.md` § 5), `WBP_LevelSelect`, `WBP_LevelInfo` (noms des widgets : § 2). Animation optionnelle `ShowAnim` par écran : apparition, puis disparition à l'envers au changement d'écran (`UI/CLAUDE.md` § 3) |
 
 ## 6. Construire la scène du menu (LD / GA, sans code)
 

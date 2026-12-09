@@ -60,6 +60,7 @@ Hors du dossier : UMenuNavigableWidget (HighlightAnim, PressAnim, Design Preview
 - **Animations** : `UMenuNavigableWidget` lie deux animations optionnelles du WBP par leur nom (`BindWidgetAnimOptional`) :
   `HighlightAnim` (avant au surlignage, arrière à la sortie, en repartant du temps courant) et `PressAnim` (validation d'un
   bouton, changement de valeur au clavier ou par ◀ ▶). Équivalent Godot : un `AnimationPlayer` dans la scène du bouton.
+  Écrans (`UMenuScreenWidget`) : `ShowAnim`, en avant à l'ouverture, à l'envers à la fermeture (détails : `UI/CLAUDE.md` § 3).
 - **Aperçu des états** : `Design Preview State` (catégorie `UI|Preview`, données éditeur uniquement) force Normal / Highlighted /
   Unavailable dans le Designer.
 - **Selectbox** : `UComboBoxString` ne lit sa police et sa couleur de texte qu'à la création de son widget Slate.
@@ -111,6 +112,9 @@ puis la choisir dans `Style` des instances. Slider / selectbox : bouton **Reset 
 **Animer un bouton** : ouvrir `WBP_MenuButton` (ou un WBP enfant par famille), onglet Animations > `HighlightAnim` (frame 0 = état
 normal, fin = état surligné), `PressAnim` (aller-retour court). Pas de piste de couleur sur le texte / l'icône / le fond.
 
+**Animer l'ouverture / la fermeture d'un écran** (pause, écrans du menu, paramètres) : dans le WBP de l'écran, une animation
+nommée `ShowAnim` (frame 0 = caché, fin = affiché). La fermeture la joue à l'envers, rien à brancher dans le graph.
+
 **Remplacer un TextBlock par un Board Text dans un WBP** : clic droit sur le TextBlock > Replace With > Board Text (même nom),
 puis `Text Style`. Un `BindWidget` de type `UTextBlock` l'accepte sans changement de code.
 
@@ -130,6 +134,7 @@ dans son `PreConstruct` / `SynchronizeProperties` et dans un abonnement à `OnTh
 | 08/12/2026 | Board Text / Board Panel = sous-classes de TextBlock / Border | Remplacement direct dans les WBP, compatibles avec les `BindWidget` existants |
 | 08/12/2026 | `WBP_LevelEnd` migré vers `UMenuButtonWidget` | Sinon hors thème (UButton bruts) |
 | 08/12/2026 | Toute l'équipe peut modifier la configuration d'interface (tokens, styles, Designer et animations des WBP) | Choix de l'équipe ; le scripting Blueprint reste aux devs |
+| 09/12/2026 | Écrans : animation `ShowAnim` jouée à l'envers à la fermeture, écran caché à la fin | Même règle que les boutons ; voir `UI/CLAUDE.md` § 7 |
 
 ## 8. Pièges UE rencontrés
 
