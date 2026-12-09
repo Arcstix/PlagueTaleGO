@@ -3,5 +3,5 @@
 
 FSlateBrush UMenuPanelStyle::GetBackground() const
 {
-	return UBoardUIThemeSettings::TintBrush(Background, BackgroundTint);
+	return UBoardUIThemeSettings::TintBrush(Background, BackgroundTint, BackgroundOutline);
 }

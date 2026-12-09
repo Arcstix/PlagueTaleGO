@@ -27,6 +27,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Background", meta = (Categories = "UI.Color", ToolTip = "Palette color multiplied with the background. Empty = Tint of the brush."))
 	FGameplayTag BackgroundTint;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Background", meta = (Categories = "UI.Color", ToolTip = "Palette color of the outline (Draw As = Rounded Box, Outline Settings > Width > 0). Empty = outline color of the brush."))
+	FGameplayTag BackgroundOutline;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Background", meta = (ToolTip = "Space between the background edges and the content."))
 	FMargin Padding = FMargin(24.f);
 };

@@ -98,13 +98,17 @@ bool UBoardUIThemeSettings::FindFont(const FGameplayTag& Token, FSlateFontInfo& 
 	return true;
 }
 
-FSlateBrush UBoardUIThemeSettings::TintBrush(const FSlateBrush& Brush, const FGameplayTag& Tint)
+FSlateBrush UBoardUIThemeSettings::TintBrush(const FSlateBrush& Brush, const FGameplayTag& Tint, const FGameplayTag& OutlineColor)
 {
 	FSlateBrush Result = Brush;
 	FLinearColor Color;
 	if (FindColor(Tint, Color))
 	{
 		Result.TintColor = FSlateColor(Color);
+	}
+	if (FindColor(OutlineColor, Color))
+	{
+		Result.OutlineSettings.Color = FSlateColor(Color);
 	}
 	return Result;
 }

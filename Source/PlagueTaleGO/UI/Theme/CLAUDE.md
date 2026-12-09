@@ -52,8 +52,9 @@ Hors du dossier : UMenuNavigableWidget (HighlightAnim, PressAnim, Design Preview
 
 - **Résolution** : un widget demande `FindColor(tag)` / `FindFont(tag)` au CDO de `UBoardUIThemeSettings` (recherche linéaire,
   quelques entrées). La police est une référence *soft* (obligatoire en `Config`), chargée à la première utilisation.
-- **Teinte d'un fond** : `TintBrush(Brush, Tint)` copie le brush et remplace sa `TintColor` par la couleur de la palette.
-  Une texture blanche + une teinte = un fond recolorable depuis la palette.
+- **Teinte d'un fond** : `TintBrush(Brush, Tint, OutlineColor)` copie le brush et remplace sa `TintColor` (et la couleur de
+  son contour, `OutlineSettings.Color`, en *Draw As* = Rounded Box) par les couleurs de la palette. Une texture blanche + une
+  teinte = un fond recolorable depuis la palette. Un matériau UI reçoit la teinte par son nœud `VertexColor`.
 - **Rafraîchissement en direct (éditeur)** : modifier un token (Project Settings) ou un style (Data Asset) diffuse
   `UBoardUIThemeSettings::OnThemeChanged()`. Les widgets s'y abonnent (`AddUObject`, lien faible) dans `NativePreConstruct` /
   `SynchronizeProperties`, Designer compris, et réappliquent leur style. Équivalent Godot : le signal `theme_changed`.
@@ -103,6 +104,9 @@ Hors du dossier : UMenuNavigableWidget (HighlightAnim, PressAnim, Design Preview
 **Fond 9-slice** : dans le style, le brush > *Draw As* = **Box**, *Image* = la texture, *Margin* = épaisseur des bords en fraction
 de la texture (0.25 = un quart). Teinte depuis la palette : texture claire + `…Tint`.
 
+**Fond ou cadre sans texture** : *Draw As* = **Rounded Box** (rayon 0 = angles droits), *Tint* = remplissage (alpha 0 pour un
+cadre seul), *Outline Settings > Width* = épaisseur du contour ; couleurs depuis la palette par `…Tint` et `…Outline`.
+
 **Fond en matériau** : *Image* = une Material Instance (domaine User Interface). Paramètre animé au survol : piste du paramètre
 dans `HighlightAnim` sur le widget qui affiche le matériau.
 
@@ -135,6 +139,7 @@ dans son `PreConstruct` / `SynchronizeProperties` et dans un abonnement à `OnTh
 | 08/12/2026 | `WBP_LevelEnd` migré vers `UMenuButtonWidget` | Sinon hors thème (UButton bruts) |
 | 08/12/2026 | Toute l'équipe peut modifier la configuration d'interface (tokens, styles, Designer et animations des WBP) | Choix de l'équipe ; le scripting Blueprint reste aux devs |
 | 09/12/2026 | Écrans : animation `ShowAnim` jouée à l'envers à la fermeture, écran caché à la fin | Même règle que les boutons ; voir `UI/CLAUDE.md` § 7 |
+| 09/12/2026 | Couleur du contour des brushes (Rounded Box) = token (`…Outline` dans les styles) | Styles sans texture (cadres dorés) sans sortir de la palette |
 
 ## 8. Pièges UE rencontrés
 

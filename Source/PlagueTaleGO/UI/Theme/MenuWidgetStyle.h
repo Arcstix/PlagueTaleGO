@@ -55,17 +55,26 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Background", meta = (Categories = "UI.Color", ToolTip = "Palette color multiplied with the normal background. Empty = Tint of the brush."))
 	FGameplayTag NormalBackgroundTint;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Background", meta = (Categories = "UI.Color", ToolTip = "Palette color of the outline of the normal background (Draw As = Rounded Box, Outline Settings > Width > 0). Empty = outline color of the brush."))
+	FGameplayTag NormalBackgroundOutline;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Background", meta = (ToolTip = "Background when highlighted (mouse over or keyboard selection)."))
 	FSlateBrush HighlightedBackground;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Background", meta = (Categories = "UI.Color", ToolTip = "Palette color multiplied with the highlighted background. Empty = Tint of the brush."))
 	FGameplayTag HighlightedBackgroundTint;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Background", meta = (Categories = "UI.Color", ToolTip = "Palette color of the outline of the highlighted background (Draw As = Rounded Box). Empty = outline color of the brush."))
+	FGameplayTag HighlightedBackgroundOutline;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Background", meta = (ToolTip = "Background while the mouse button is held down (buttons only)."))
 	FSlateBrush PressedBackground;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Background", meta = (Categories = "UI.Color", ToolTip = "Palette color multiplied with the pressed background. Empty = Tint of the brush."))
 	FGameplayTag PressedBackgroundTint;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Background", meta = (Categories = "UI.Color", ToolTip = "Palette color of the outline of the pressed background (Draw As = Rounded Box). Empty = outline color of the brush."))
+	FGameplayTag PressedBackgroundOutline;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Background", meta = (ToolTip = "Space between the background edges and the content."))
 	FMargin Padding = FMargin(12.f, 6.f);

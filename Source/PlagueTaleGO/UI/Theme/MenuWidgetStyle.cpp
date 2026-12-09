@@ -64,11 +64,11 @@ void UMenuWidgetStyle::ApplyToBackground(const UMenuWidgetStyle* Style, UBorder*
 FSlateBrush UMenuWidgetStyle::GetBackground(bool bHighlighted) const
 {
 	return bHighlighted
-		? UBoardUIThemeSettings::TintBrush(HighlightedBackground, HighlightedBackgroundTint)
-		: UBoardUIThemeSettings::TintBrush(NormalBackground, NormalBackgroundTint);
+		? UBoardUIThemeSettings::TintBrush(HighlightedBackground, HighlightedBackgroundTint, HighlightedBackgroundOutline)
+		: UBoardUIThemeSettings::TintBrush(NormalBackground, NormalBackgroundTint, NormalBackgroundOutline);
 }
 
 FSlateBrush UMenuWidgetStyle::GetPressedBackground() const
 {
-	return UBoardUIThemeSettings::TintBrush(PressedBackground, PressedBackgroundTint);
+	return UBoardUIThemeSettings::TintBrush(PressedBackground, PressedBackgroundTint, PressedBackgroundOutline);
 }

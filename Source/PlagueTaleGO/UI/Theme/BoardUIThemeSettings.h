@@ -27,8 +27,8 @@ public:
 	static const FBoardTextStyle* FindTextStyle(const FGameplayTag& Token);
 	static bool FindFont(const FGameplayTag& Token, FSlateFontInfo& OutFont);
 
-	// Tint vide ou inconnu : teinte réglée dans le brush
-	static FSlateBrush TintBrush(const FSlateBrush& Brush, const FGameplayTag& Tint);
+	// Token vide ou inconnu : teinte / couleur du contour réglée dans le brush. Le contour n'existe qu'en Draw As = Rounded Box
+	static FSlateBrush TintBrush(const FSlateBrush& Brush, const FGameplayTag& Tint, const FGameplayTag& OutlineColor = FGameplayTag());
 
 #if WITH_EDITOR
 	// Diffusé quand un token ou un style change : les widgets ouverts (Designer UMG, PIE) se remettent à jour
