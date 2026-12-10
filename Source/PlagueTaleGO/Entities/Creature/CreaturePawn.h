@@ -20,9 +20,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCreatureTurnFinished, ACreaturePa
 
 /**
  * La Créature (appelée « Worm » ou « Ver » dans les anciens documents).
- * Suit un trajet et détecte : le joueur dans sa zone = défaite immédiate (one-shot) ;
- * une trace de poussière bleue = poursuite du joueur (Chase) jusqu'à l'attraper, être éclairée ou bloquée.
- * Pour l'instant : pion sans comportement, déplacé par UEnemyTurnState.
+ * Suit un trajet et détecte : le joueur ou une trace de poussière bleue dans sa zone = poursuite du joueur (Chase),
+ * sans fin jusqu'à sa mort (éclairée, spawn neutralisé). Pas de one-shot : seule sa tête sur la case du joueur fait perdre.
+ * Joue son tour elle-même (StartTurn), lancée par UEnemyTurnState. Elle ne décide jamais de la défaite :
+ * UGameFlowSubsystem::IsPlayerCaught lit sa case.
  */
 UCLASS()
 class PLAGUETALEGO_API ACreaturePawn : public ABoardPawn, public IBoardLightReceiver
@@ -58,7 +59,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Creature")
 	ECreatureMode GetMode() const { return Mode; }
 
-	// Son point de spawn a été éclairé : elle ne réapparaîtra plus jamais
+	// Son point de spawn a été éclairé : elle meurt tout de suite si elle est sur le plateau,
+	// et ne réapparaîtra plus jamais
 	void NeutralizeSpawn();
 
 	bool IsSpawnNeutralized() const { return bSpawnNeutralized; }
@@ -136,10 +138,6 @@ public:
 	// Déclenche le Chase, mais n'est pas suivie : en Chase, elle va vers la case actuelle du joueur.
 	ABoardNode* GetChaseTarget() const { return ChaseTarget; }
 
-	// Vrai si sa détection a vu le joueur lui-même dans sa zone : one-shot, la partie est perdue
-	UFUNCTION(BlueprintPure, Category = "Creature")
-	bool HasSpottedPlayer() const { return bSpottedPlayer; }
-
 	// Éclairée sur sa tête par le LightArtefact : retirée (réapparition selon le Data Asset)
 	virtual void OnLitByArtefact(UBoardItem* Item, ABoardNode* Node) override;
 	
@@ -207,10 +205,6 @@ protected:
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
 	bool bSpawnNeutralized = false;
 
-	// Vrai si une détection a vu le joueur lui-même (pas une trace) : défaite (lu par UGameFlowSubsystem::IsPlayerCaught)
-	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
-	bool bSpottedPlayer = false;
-
 	// Nombre de pas autorisés ce tour (tâche 11 : vitesse de Patrol, tâche 14 : vitesse de Chase)
 	virtual int32 GetStepsThisTurn() const;
 
@@ -256,7 +250,7 @@ private:
 	// Passe en mode Detecting sur Center (seulement depuis un point de détection du trajet)
 	void StartDetecting(ABoardNode* Center);
 
-	// Fait la détection et en tire la suite : Chase jusqu'au joueur si quelque chose est trouvé, sinon Patrol
+	// Fait la détection et en tire la suite : joueur ou trace = Chase (sans fin), rien = Patrol
 	void FinishDetecting();
 
 	// Cherche une cible autour de Center : le joueur en priorité, sinon la plus ancienne trace. Vrai si trouvée.

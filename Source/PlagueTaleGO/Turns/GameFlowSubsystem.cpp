@@ -261,11 +261,10 @@ bool UGameFlowSubsystem::IsPlayerCaught() const
 		return false;
 	}
 
-	// Le joueur partage sa case avec la tête d'une Créature active,
-	// ou une Créature active l'a vu lui-même pendant sa détection (one-shot)
+	// Le joueur partage sa case avec la tête d'une Créature active (être vu ne suffit pas : la Créature le poursuit)
 	for (TActorIterator<ACreaturePawn> It(GetWorld()); It; ++It)
 	{
-		if (It->IsActive() && (It->GetCurrentNode() == PlayerNode || It->HasSpottedPlayer()))
+		if (It->IsActive() && It->GetCurrentNode() == PlayerNode)
 		{
 			return true;
 		}

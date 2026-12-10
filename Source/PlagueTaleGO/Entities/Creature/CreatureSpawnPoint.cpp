@@ -67,6 +67,17 @@ void ACreatureSpawnPoint::OnLitByArtefact(UBoardItem* Item, ABoardNode* InNode)
 		Mesh->SetMaterial(0, Type->SpawnPointNeutralizedMaterial);
 	}
 
+	// La case redevient praticable : on retire le bloqueur posé dans Setup (le joueur peut marcher sur le trou)
+	if (UBoardSubsystem* Board = GetWorld() ? GetWorld()->GetSubsystem<UBoardSubsystem>() : nullptr)
+	{
+		Board->RemoveNodeBlocker(Node, this);
+	}
+
+	// Le spawn disparaît de la scène. Caché plutôt que détruit : la Créature (SpawnPoint) et le plateau
+	// (récepteurs de lumière) gardent un pointeur vers lui ; un acteur détruit laisserait ces références mortes.
+	// bNeutralized empêche tout nouvel effet s'il est éclairé à nouveau.
+	SetActorHiddenInGame(true);
+
 	if (Creature)
 	{
 		Creature->NeutralizeSpawn();

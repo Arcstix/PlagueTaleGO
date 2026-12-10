@@ -158,7 +158,13 @@ void ACreaturePawn::NeutralizeSpawn()
 		UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s : spawn neutralisé pendant l'attente, ne reviendra plus."), *GetName());
 		SetLifeState(ECreatureLifeState::Gone);
 	}
-	// Active : elle continue, et passera en Gone à son prochain retrait (voir Remove)
+	// Active : elle meurt avec son spawn. Remove libère sa case et son corps, puis la passe en Gone
+	// (bSpawnNeutralized vient d'être mis à vrai) ; le passage Active → Gone déclenche la désagrégation du corps.
+	else if (LifeState == ECreatureLifeState::Active)
+	{
+		UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s : spawn neutralisé, la Créature meurt avec lui."), *GetName());
+		Remove(ECreatureRemovalReason::SpawnNeutralized);
+	}
 }
 
 void ACreaturePawn::DebugRemoveEndOfPath()
@@ -523,9 +529,9 @@ void ACreaturePawn::FinishDetecting()
 {
 	if (Detect(DetectionCenter))
 	{
-		// Joueur ou trace trouvé : elle sait maintenant où est le joueur et le poursuit
-		// jusqu'à l'attraper (ou être éclairée), sans jamais refaire de détection.
-		// La poursuite commence au tour suivant.
+		// Joueur ou trace de poussière bleue, même conséquence (pas de one-shot) : elle sait maintenant
+		// où est le joueur et le poursuit indéfiniment, sans jamais refaire de détection.
+		// Seule sa mort (éclairée, spawn neutralisé) arrête la poursuite. Elle commence au tour suivant.
 		Mode = ECreatureMode::Chase;
 		return;
 	}

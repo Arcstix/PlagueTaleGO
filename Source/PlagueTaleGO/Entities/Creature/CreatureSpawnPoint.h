@@ -39,13 +39,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Creature")
 	ABoardNode* GetNode() const { return Node; }
 
-	// Éclairé par le LightArtefact : neutralisé, sa Créature ne réapparaîtra plus
+	// Éclairé par le LightArtefact : neutralisé, sa Créature meurt (si elle est sur le plateau) et ne réapparaîtra plus.
+	// Sa case n'est plus bloquée (le joueur peut y marcher) et le point est caché
 	virtual void OnLitByArtefact(UBoardItem* Item, ABoardNode* InNode) override;
 
 	UFUNCTION(BlueprintPure, Category = "Creature")
 	bool IsNeutralized() const { return bNeutralized; }
 
-	// Diffusé une seule fois, quand le point est neutralisé (sortie, sons, effets…)
+	// Diffusé une seule fois, quand le point est neutralisé (sons, effets…)
 	UPROPERTY(BlueprintAssignable, Category = "Creature")
 	FOnSpawnPointNeutralized OnNeutralized;
 

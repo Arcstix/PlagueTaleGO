@@ -109,7 +109,7 @@ Un son sans Sound Class prend `SC_SFX` (classe par défaut) et suit donc Effets 
 |---|---|---|---|---|
 | `Audio.Player.Footstep` | `ABoardPawn::BeginMove` via `MoveSoundEvent` (réglé dans `BP_PlayerPawn`) | 3D, court | Type de la case de destination | Branché, prototype |
 | `Audio.Game.Victory` | `UVictoryState::Enter` | 2D, court | — | Branché |
-| `Audio.Game.Defeat` | `UDefeatState::Enter` | 2D, court | — | Branché, pas encore atteignable (`IsPlayerCaught()` = `false`) |
+| `Audio.Game.Defeat` | `UDefeatState::Enter` | 2D, court | — | Branché (joueur attrapé : tête d'une Créature sur sa case) |
 | `Audio.UI.HoverNode` | `UGameFlowSubsystem::PlayHoverSound` (survol d'une case **cliquable** dans l'état courant, sans objet) | 2D, court | Type de la case survolée | Branché |
 | `Audio.UI.HoverItem` | `UGameFlowSubsystem::PlayHoverSound` (survol d'une case cliquable qui donne un objet ; remplace `HoverNode`) | 2D, court | Type de l'objet (`UBoardSubsystem::GetItemTypeAt`) | Branché |
 | `Audio.Item.Use` | `UItemUseState::PlayUseSound` (début de `ApplyToNodes`, sur la case du joueur) | 3D, court | Type de l'objet | Branché |

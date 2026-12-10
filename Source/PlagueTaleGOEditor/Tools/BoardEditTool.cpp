@@ -6,7 +6,6 @@
 #include "PlagueTaleGOEditor/Mode/BoardEditorMode.h"
 #include "PlagueTaleGOEditor/Mode/BoardLayoutDraft.h"
 #include "PlagueTaleGO/Board/Board.h"
-#include "PlagueTaleGO/Board/ExitDoor.h"
 #include "PlagueTaleGO/Level/BoardPlacementSettings.h"
 #include "PlagueTaleGO/Level/Definitions/BoardNodeType.h"
 #include "PlagueTaleGO/Level/Definitions/BoardEntityType.h"
@@ -46,12 +45,6 @@ namespace
 	const FLinearColor LinkColor(0.9f, 0.9f, 0.9f);           // blanc : lien
 	const FLinearColor MissingTypeColor(1.f, 0.f, 1.f);       // magenta : type manquant
 	const FLinearColor DetectionPointColor(0.65f, 0.25f, 1.f);   // violet : point de détection d'une Créature
-	const FLinearColor DoorColor(1.f, 0.55f, 0.f);              // orange : porte d'une sortie
-
-	// Barre d'une porte : distance au centre de la sortie (hors du cercle d'état, distincte de la porte
-	// d'une sortie voisine sur le même lien) et demi-longueur, en fraction de CellSize
-	constexpr float DoorOffset = 0.4f;
-	constexpr float DoorHalfLength = 0.2f;
 
 	// Rayon du disque central à la couleur du type, en fraction de CellSize (suit le zoom comme le reste de l'aperçu)
 	constexpr float TypeDotRadius = 0.07f;
@@ -1496,20 +1489,6 @@ void UBoardEditTool::Render(IToolsContextRenderAPI* RenderAPI)
 					}
 				}
 			}
-		}
-	}
-
-	// 4 ter. Portes des sorties : même règle et même condition qu'en jeu (AExitDoor)
-	if (AExitDoor::LayoutHasCreature(Layout))
-	{
-		for (const FExitDoorPlacement& Door : AExitDoor::ComputePlacements(Layout))
-		{
-			const FIntPoint Offset = BoardDirection::ToGridOffset(Door.Side);
-			const FVector Dir(Offset.X, Offset.Y, 0.f);
-			const FVector Across(-Dir.Y, Dir.X, 0.f);
-			const FVector DoorCenter = CellCenter(Door.ExitCoord) + Dir * Size * DoorOffset;
-			PDI->DrawLine(DoorCenter - Across * Size * DoorHalfLength, DoorCenter + Across * Size * DoorHalfLength,
-				DoorColor, SDPG_Foreground, 6.f);
 		}
 	}
 

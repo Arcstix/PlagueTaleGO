@@ -13,8 +13,7 @@ BlueDust/               Poussière bleue : UBlueDustTrailComponent (traces du jo
                         ABlueDustVisual (segment Niagara). Documenté dans BlueDust/CLAUDE.md
 Board/                  Plateau : ABoard (grille, porte le layout, traits des liens), ABoardNode (case générée),
                         UBoardSubsystem (graphe, occupation, validation des déplacements, FindPath),
-                        BoardTypes.h (FBoardLink, EBoardDirection), BoardTags.h (Gameplay Tags Board.Node.*),
-                        AExitDoor (porte des sorties, niveaux avec une Créature : une par lien, placement automatique)
+                        BoardTypes.h (FBoardLink, EBoardDirection), BoardTags.h (Gameplay Tags Board.Node.*)
 Level/                  Données du Level Editor : FBoardLayout, définitions (Data Assets), réglages, validation.
                         Documenté dans /Source/PlagueTaleGOEditor/CLAUDE.md
 Turns/                  Déroulé de la partie : UGameFlowSubsystem (chef d'orchestre), UGameFlowState (base),
@@ -177,6 +176,6 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 | `UStartState` | Finit immédiatement (plus tard : intro, caméra) |
 | `UPlayerMoveState` | Implémenté : attend un clic sur une case voisine, puis la fin du déplacement |
 | `UItemUseState` | Stub : finit immédiatement |
-| `UEnemyTurnState` | Stub : finit immédiatement (`IsPlayerCaught()` renvoie toujours `false`) |
+| `UEnemyTurnState` | Implémenté : lance le tour de toutes les Créatures en même temps, finit quand toutes ont fini. Défaite ensuite si `IsPlayerCaught()` (tête d'une Créature sur la case du joueur). Être détecté (joueur ou trace) ne fait pas perdre : la Créature passe en Chase jusqu'à sa mort |
 | `UVictoryState` | Terminal : log, son, niveau marqué terminé (`UBoardLevelFlowSubsystem`) ; écran de fin affiché par `ABoardHUD` (29/11/2026) |
 | `UDefeatState` | Terminal : log + message à l'écran, son. Pas d'écran de fin (recette dans `Progression/CLAUDE.md`) |
