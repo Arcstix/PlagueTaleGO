@@ -15,7 +15,6 @@
 #include "PlagueTaleGO/Turns/GameFlowSubsystem.h"
 #include "PlagueTaleGO/BlueDust/BlueDustTrailComponent.h"
 #include "DrawDebugHelpers.h"
-#include "Engine/Engine.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -51,7 +50,6 @@ void ACreaturePawn::Spawn()
 	DetectionCenter = nullptr;
 	ChaseTarget = nullptr;
 	bChaseTargetIsPlayer = false;
-	bSpottedPlayer = false;
 
 	// Au spawn, la tête regarde vers la première case du trajet
 	if (SpawnNode && Path.Num() > 0)
@@ -160,7 +158,13 @@ void ACreaturePawn::NeutralizeSpawn()
 		UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s : spawn neutralisé pendant l'attente, ne reviendra plus."), *GetName());
 		SetLifeState(ECreatureLifeState::Gone);
 	}
-	// Active : elle continue, et passera en Gone à son prochain retrait (voir Remove)
+	// Active : elle meurt avec son spawn. Remove libère sa case et son corps, puis la passe en Gone
+	// (bSpawnNeutralized vient d'être mis à vrai) ; le passage Active → Gone déclenche la désagrégation du corps.
+	else if (LifeState == ECreatureLifeState::Active)
+	{
+		UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s : spawn neutralisé, la Créature meurt avec lui."), *GetName());
+		Remove(ECreatureRemovalReason::SpawnNeutralized);
+	}
 }
 
 void ACreaturePawn::DebugRemoveEndOfPath()
@@ -525,27 +529,9 @@ void ACreaturePawn::FinishDetecting()
 {
 	if (Detect(DetectionCenter))
 	{
-		// Le joueur LUI-MÊME est dans la zone (pas seulement sa poussière bleue) : one-shot, défaite.
-		// La Créature ne change pas d'état de partie elle-même (invariant : seul UGameFlowSubsystem le fait) :
-		// elle lève bSpottedPlayer, que UGameFlowSubsystem::IsPlayerCaught lit à la fin du tour ennemi → UDefeatState.
-		if (bChaseTargetIsPlayer)
-		{
-			bSpottedPlayer = true;
-			UE_LOG(LogPlagueTaleGO, Warning, TEXT("[Creature] %s voit le joueur sur %s : one-shot, défaite."),
-				*GetName(), *GetNameSafe(ChaseTarget));
-#if !UE_BUILD_SHIPPING
-			if (GEngine)
-			{
-				GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor::Red,
-					FString::Printf(TEXT("[Creature] %s a vu le joueur : ONE-SHOT, défaite"), *GetName()));
-			}
-#endif
-			return;
-		}
-
-		// Seulement une trace : elle sait maintenant où est le joueur et le poursuit
-		// jusqu'à l'attraper (ou être éclairée), sans jamais refaire de détection.
-		// La poursuite commence au tour suivant.
+		// Joueur ou trace de poussière bleue, même conséquence (pas de one-shot) : elle sait maintenant
+		// où est le joueur et le poursuit indéfiniment, sans jamais refaire de détection.
+		// Seule sa mort (éclairée, spawn neutralisé) arrête la poursuite. Elle commence au tour suivant.
 		Mode = ECreatureMode::Chase;
 		return;
 	}
