@@ -26,4 +26,7 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category = "Transition", meta = (ClampMin = "0", Units = "Seconds", ToolTip = "Fade to black before a level is loaded, and from black when a level starts. 0 = no fade."))
 	float FadeDuration = 0.5f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Transition", meta = (ClampMin = "0", Units = "Seconds", ToolTip = "Delay between the defeat and the automatic restart of the level. The fade to black starts once it has elapsed. 0 = immediate restart."))
+	float DefeatRestartDelay = 1.5f;
 };

@@ -10,11 +10,12 @@
 ## 1. Fonctionnement (inspiré de Hitman GO)
 
 - **En jeu** : deux boutons icônes discrets, **Pause** et **Relancer** (relance directe, sans confirmation). Cachés pendant la
-  pause, à la victoire et quand on quitte le niveau.
+  pause, à la victoire et quand on quitte le niveau. À la défaite, seul **Pause** est caché : Relancer permet de passer le délai
+  de la relance automatique (`Progression/CLAUDE.md`).
 - **Pause** : le jeu est mis en pause (`SetPause`), fond flouté (Background Blur), numéro et nom du niveau. Boutons :
   **Fermer**, **Relancer**, **Menu** (sélection des niveaux, caméra sur le niveau quitté, comme l'écran de fin),
   **Précédent / Suivant**, grisés avec un son de refus si la progression ne le permet pas (suivant non débloqué, niveau 1,
-  map hors séquence). Refusée après la victoire et pendant un changement de niveau.
+  map hors séquence). Refusée après la victoire ou la défaite et pendant un changement de niveau.
 - **Paramètres** (écran titre uniquement) : mode d'affichage (◀ ▶ : plein écran, plein écran sans bordure, fenêtré),
   résolution (selectbox, grisée en sans bordure), un slider de volume par canal (Général, Musique, Effets par défaut,
   par pas de 10 %), Retour.
@@ -65,7 +66,8 @@ Controller (Enhanced Input) ──► HUD::écran actif   ▼
                                                                     ABoardHUD    → ClosePauseMenu
 
 Pause : IA_Pause / bouton ─► ABoardHUD::OpenPauseMenu ─► SetPause(true) + ABoardPlayerController::SetMenuInputEnabled (IMC_Menu)
-        Relancer / Menu / Précédent / Suivant ─► ABoardHUD::Request* ─► PrepareLevelExit (pause fermée, UI cachée) ─► LevelFlow
+        Relancer / Menu / Précédent / Suivant ─► ABoardHUD::Request* ─► LevelFlow
+        tout changement de niveau ─► UBoardLevelFlowSubsystem::OnTransitionStarted ─► ABoardHUD::PrepareLevelExit (pause fermée, UI cachée)
 Volumes : UBoardSettingsWidget ─► UBoardAudioSubsystem::SetChannelVolume ─► UBoardGameUserSettings (sauvegarde) + Sound Mix
 Affichage : UBoardSettingsWidget ─► UGameUserSettings (SetFullscreenMode, SetScreenResolution, ApplySettings)
 ```
@@ -95,8 +97,9 @@ Affichage : UBoardSettingsWidget ─► UGameUserSettings (SetFullscreenMode, Se
 
 1. **`ABoardHUD` est le seul à mettre le jeu en pause et à l'en sortir** (`OpenPauseMenu` / `ClosePauseMenu` /
    `PrepareLevelExit`). Widgets et controller lui envoient des demandes.
-2. **Quitter un niveau depuis l'interface passe par `ABoardHUD::Request*`**, puis `UBoardLevelFlowSubsystem` : la pause et
-   les widgets sont fermés avant le fondu (UMG est dessiné par-dessus le fondu de caméra).
+2. **Quitter un niveau depuis l'interface passe par `ABoardHUD::Request*`**, puis `UBoardLevelFlowSubsystem`. Quelle que soit
+   l'origine du changement, la pause et les widgets sont fermés avant le fondu par `ABoardHUD`, abonné à `OnTransitionStarted`
+   (UMG est dessiné par-dessus le fondu de caméra).
 3. **`UBoardLevelFlowSubsystem::TransitionTo` sort de la pause** : un monde en pause ne fait plus avancer le timer du
    changement de niveau.
 4. **Un écran de menu hérite de `UMenuScreenWidget`** et ses éléments de `UMenuNavigableWidget` ; ils ne sont jamais

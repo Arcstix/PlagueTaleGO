@@ -9,6 +9,8 @@ class UBoardLevelSequence;
 class UBoardProgressSaveGame;
 class UWorld;
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnLevelTransitionStarted);
+
 /**
  * Enchaînement des niveaux : SEUL point d'entrée pour changer de niveau (recommencer, suivant, menu)
  * et pour la progression sauvegardée.
@@ -58,6 +60,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Progression")
 	bool IsTransitioning() const { return bIsTransitioning; }
+
+	// Un changement de niveau vient d'être accepté, juste avant le fondu au noir
+	UPROPERTY(BlueprintAssignable, Category = "Progression")
+	FOnLevelTransitionStarted OnTransitionStarted;
 
 	// --- Changements de niveau (ignorés pendant un changement en cours) ---
 

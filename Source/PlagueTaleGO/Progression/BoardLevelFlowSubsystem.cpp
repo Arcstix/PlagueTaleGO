@@ -214,6 +214,7 @@ bool UBoardLevelFlowSubsystem::TransitionTo(const FString& PackageName, float Fa
 	bIsTransitioning = true;
 	PendingLevel = PackageName;
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[LevelFlow] Changement de niveau : %s -> %s"), *GetCurrentLevelPackageName(), *PendingLevel);
+	OnTransitionStarted.Broadcast();
 
 	const float FadeDuration = FadeDurationOverride >= 0.f ? FadeDurationOverride : GetDefault<UBoardLevelSettings>()->FadeDuration;
 	const APlayerController* PlayerController = World->GetFirstPlayerController();

@@ -50,7 +50,7 @@ Ajouter une dépendance de module : `PlagueTaleGO.Build.cs`, puis régénérer l
 2. `ABoardGameMode::StartPlay` → `Super::StartPlay()` → `SpawnBoardEntities()` : pour chaque entité du layout, crée le pion (spawn différé), lui passe ses réglages (`ApplyPlacementSettings`), puis `SnapToNode` l'enregistre dans le Board.
 3. `UGameFlowSubsystem::StartGame(PlayerPawn)` lance la machine à états.
 
-`ABoardHUD::BeginPlay` (pendant l'étape 2) lance le fondu d'entrée et s'abonne à `OnStateChanged` (écran de fin à la victoire).
+`ABoardHUD::BeginPlay` (pendant l'étape 2) lance le fondu d'entrée et s'abonne à `OnStateChanged` (écran de fin à la victoire, bouton Pause caché à la défaite) et à `UBoardLevelFlowSubsystem::OnTransitionStarted` (interface cachée avant le fondu).
 
 ### Un tour joueur
 ```
@@ -152,7 +152,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 
 **Faire réagir un élément à la poussière bleue** (Ver, Statue…) : voir `BlueDust/CLAUDE.md`, § API et Recettes.
 
-**Ajouter un niveau au jeu, une info à l'écran de fin, l'écran de défaite** : voir `Progression/CLAUDE.md`, § Recettes.
+**Ajouter un niveau au jeu, une info à l'écran de fin, réagir à un changement de niveau** : voir `Progression/CLAUDE.md`, § Recettes.
 
 **Ajouter un niveau au menu, un écran, une info au panneau, un bouton, un style de bouton** : voir `MainMenu/CLAUDE.md`, § Recettes.
 
@@ -185,4 +185,4 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 | `UItemUseState` | Stub : finit immédiatement |
 | `UEnemyTurnState` | Implémenté : lance le tour de toutes les Créatures en même temps, finit quand toutes ont fini. Défaite ensuite si `IsPlayerCaught()` (tête d'une Créature sur la case du joueur). Être détecté (joueur ou trace) ne fait pas perdre : la Créature passe en Chase jusqu'à sa mort |
 | `UVictoryState` | Terminal : log, son, niveau marqué terminé (`UBoardLevelFlowSubsystem`) ; écran de fin affiché par `ABoardHUD` (29/11/2026) |
-| `UDefeatState` | Terminal : log + message à l'écran, son. Pas d'écran de fin (recette dans `Progression/CLAUDE.md`) |
+| `UDefeatState` | Terminal : log, son, relance automatique du niveau après `Defeat Restart Delay` (Project Settings > Board Levels) ; bouton Pause caché par `ABoardHUD`. Pas d'écran de défaite (11/12/2026, `Progression/CLAUDE.md`) |
