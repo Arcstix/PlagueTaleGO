@@ -147,6 +147,8 @@ void ACreaturePawn::SetLifeState(ECreatureLifeState NewState)
 		return;
 	}
 	LifeState = NewState;
+	// Mort : fin de la poursuite, donc fin du tremblement de la poussière (réapparition : elle repart en Patrol)
+	UpdateDustShake();
 	OnLifeStateChanged.Broadcast(this, LifeState);
 }
 
@@ -321,6 +323,12 @@ void ACreaturePawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		Board->OnPawnMoved.RemoveDynamic(this, &ACreaturePawn::HandlePawnMoved);
 	}
+	// Créature détruite pendant une aspiration ou une poursuite : la poussière ne doit pas trembler pour toujours.
+	// Plus d'aspiration ni de poursuite : UpdateDustShake retire sa demande (0). En fin de PIE, la trace peut déjà
+	// être partie (pas grave : plus rien à afficher)
+	ActiveDetectionEffects = 0;
+	Mode = ECreatureMode::Patrol;
+	UpdateDustShake();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -544,6 +552,7 @@ void ACreaturePawn::FinishDetecting()
 		Mode = ECreatureMode::Chase;
 		ChasePath.Reset();
 		UpdateChasePath();
+		UpdateDustShake();   // reste GROS tant que l'aspiration dure, puis MOYEN pour toute la poursuite
 		return;
 	}
 
@@ -557,6 +566,7 @@ void ACreaturePawn::FinishDetecting()
 
 	// Rien trouvé : elle reprend sa Patrol au tour suivant
 	Mode = ECreatureMode::Patrol;
+	UpdateDustShake();
 }
 
 bool ACreaturePawn::Detect(ABoardNode* Center)
@@ -615,13 +625,28 @@ void ACreaturePawn::HideUpcomingDetectionZone()
 }
 
 void ACreaturePawn::PlayDetectionParticles(const TArray<ABoardNode*>& Zone, const ABoardNode* PlayerNode,
-	const UBlueDustTrailComponent* Trail) const
+	const UBlueDustTrailComponent* Trail)
 {
 	const UCreatureEntityType* Type = GetCreatureType();
 	if (!Type)
 	{
 		return;
 	}
+
+	// Couleur de toute l'aspiration selon le résultat global de la détection (demande GP, 11/12/2026) :
+	// bleue si le joueur ou une trace est quelque part dans la zone, grise si elle ne trouve rien.
+	// Même test que Detect (joueur dans la zone, ou au moins une trace dans la zone).
+	const bool bFoundAnything = (PlayerNode && Zone.Contains(PlayerNode)) || (Trail && Trail->FindTracesIn(Zone).Num() > 0);
+	UNiagaraSystem* System = bFoundAnything ? Type->DetectionParticlesFound.Get() : Type->DetectionParticlesEmpty.Get();
+	if (!System)
+	{
+		System = Type->DetectionParticlesFound.Get();   // un seul Niagara suffit : la couleur vient du code
+	}
+	if (!System)
+	{
+		return;
+	}
+	const FLinearColor Color = bFoundAnything ? Type->DetectionParticlesFoundColor : Type->DetectionParticlesEmptyColor;
 
 	const FVector Target = GetActorLocation() + FVector(0.f, 0.f, Type->DetectionParticlesTargetHeight);
 	for (const ABoardNode* Node : Zone)
@@ -631,23 +656,74 @@ void ACreaturePawn::PlayDetectionParticles(const TArray<ABoardNode*>& Zone, cons
 			continue;
 		}
 
-		// Joueur ou trace sur la case : effet « poussière bleue ». Sinon : effet gris.
-		const bool bFound = Node == PlayerNode || (Trail && Trail->HasTraceAt(Node));
-		UNiagaraSystem* System = bFound ? Type->DetectionParticlesFound.Get() : Type->DetectionParticlesEmpty.Get();
-		if (!System)
-		{
-			continue;
-		}
-
-		// Créé sans démarrer : la cible doit être connue avant la première image de l'effet
+		// Créé sans démarrer : la cible et la couleur doivent être connues avant la première image de l'effet
 		UNiagaraComponent* Effect = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
 			this, System, Node->GetActorLocation(), FRotator::ZeroRotator, FVector::OneVector,
 			/*bAutoDestroy*/ true, /*bAutoActivate*/ false);
 		if (Effect)
 		{
 			Effect->SetVariablePosition(Type->DetectionParticlesTargetParameter, Target);
+			// Sans effet si le Niagara ne déclare pas ce paramètre User : il garde alors sa propre couleur
+			if (!Type->DetectionParticlesColorParameter.IsNone())
+			{
+				Effect->SetVariableLinearColor(Type->DetectionParticlesColorParameter, Color);
+			}
+			// Gros tremblement seulement si le joueur et/ou sa trace se font aspirer (demande GP, 11/12/2026) :
+			// une aspiration qui ne trouve rien n'est pas comptée. Compté avant Activate : un effet vide pourrait finir tout de suite
+			if (bFoundAnything)
+			{
+				Effect->OnSystemFinished.AddUniqueDynamic(this, &ACreaturePawn::HandleDetectionEffectFinished);
+				++ActiveDetectionEffects;
+			}
 			Effect->Activate();
 		}
+	}
+
+	// Gros tremblement de toute la poussière bleue pendant toute l'aspiration du joueur et/ou de sa trace
+	// (jusqu'à la fin du dernier effet). Aspiration à vide ou aucun effet lancé : pas de gros tremblement.
+	UpdateDustShake();
+}
+
+void ACreaturePawn::HandleDetectionEffectFinished(UNiagaraComponent* Effect)
+{
+	ActiveDetectionEffects = FMath::Max(ActiveDetectionEffects - 1, 0);
+	if (ActiveDetectionEffects == 0)
+	{
+		UpdateDustShake();
+	}
+}
+
+void ACreaturePawn::UpdateDustShake()
+{
+	// Demande GP (11/12/2026) : toute la poussière bleue du joueur tremble, même hors de la zone.
+	// GROS pendant l'aspiration, MOYEN pendant toute la poursuite, rien dès que la Créature n'est plus active
+	// (mort : la poursuite s'arrête, le tremblement aussi, même si des particules d'aspiration volent encore).
+	const UCreatureEntityType* Type = GetCreatureType();
+	float Amplitude = 0.f;
+	if (Type && IsActive() && !IsActorBeingDestroyed() && HasActorBegunPlay())
+	{
+		if (ActiveDetectionEffects > 0)
+		{
+			Amplitude = Type->DetectionDustShakeAmplitude;
+		}
+		else if (Mode == ECreatureMode::Chase)
+		{
+			Amplitude = Type->ChaseDustShakeAmplitude;
+		}
+	}
+	if (FMath::IsNearlyEqual(Amplitude, RequestedDustShake))
+	{
+		return;
+	}
+	RequestedDustShake = Amplitude;
+
+	// Visuel seulement, par l'API du composant (invariant 11) : il garde la plus forte demande de toutes les Créatures
+	const UWorld* World = GetWorld();
+	const UGameFlowSubsystem* GameFlow = World ? World->GetSubsystem<UGameFlowSubsystem>() : nullptr;
+	const APlayerPawn* Player = GameFlow ? GameFlow->GetPlayerPawn() : nullptr;
+	if (UBlueDustTrailComponent* Trail = Player ? Player->GetBlueDustTrail() : nullptr)
+	{
+		Trail->SetTrailShake(this, Amplitude, Type ? Type->DustShakeBlendTime : 0.f);
 	}
 }
 

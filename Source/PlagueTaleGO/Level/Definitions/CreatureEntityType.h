@@ -177,15 +177,16 @@ class PLAGUETALEGO_API UCreatureEntityType : public UBoardEntityType
 		ToolTip = "How long the zone cubes stay visible, then hidden, while blinking."))
 	float DetectionZoneBlinkInterval = 0.4f;
 
-	// Particules d'une case de la zone où se trouve le joueur ou une trace de poussière bleue (même aspect que la poussière bleue).
-	// Contrat : paramètre User « TargetPosition » de type Position (voir DetectionParticlesTargetParameter).
+	// Particules de toutes les cases de la zone quand la détection trouve le joueur ou une trace de poussière bleue.
+	// Contrat : paramètre User « TargetPosition » de type Position (voir DetectionParticlesTargetParameter),
+	// et paramètre User « ParticleColor » de type Linear Color (voir DetectionParticlesColorParameter).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
-		ToolTip = "Niagara system spawned on a zone cell holding the player or a blue dust trace (same look as the blue dust). Its particles travel to the User parameter below (type Position)."))
+		ToolTip = "Niagara system spawned on every zone cell when the detection finds the player or a blue dust trace. Its particles travel to the Target Parameter (type Position) and take the Color Parameter (type Linear Color)."))
 	TObjectPtr<UNiagaraSystem> DetectionParticlesFound;
 
-	// Particules d'une case vide de la zone (grises). Même contrat.
+	// Particules de toutes les cases de la zone quand la détection ne trouve rien. Même contrat. Vide = DetectionParticlesFound
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
-		ToolTip = "Niagara system spawned on an empty zone cell (grey particles). Same contract as above."))
+		ToolTip = "Niagara system spawned on every zone cell when the detection finds nothing. Same contract as above. Empty = Detection Particles Found is used (with the empty color)."))
 	TObjectPtr<UNiagaraSystem> DetectionParticlesEmpty;
 
 	// Nom du paramètre User (type Position) qui reçoit la position de la Créature
@@ -197,4 +198,39 @@ class PLAGUETALEGO_API UCreatureEntityType : public UBoardEntityType
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
 		Units = "Centimeters", ToolTip = "Height above the creature that the particles travel to."))
 	float DetectionParticlesTargetHeight = 50.f;
+
+	// Nom du paramètre User (type Linear Color) qui reçoit la couleur de l'aspiration. Le Niagara doit le déclarer et
+	// le brancher sur la couleur des particules (Initialize Particle > Color). None = couleur du Niagara inchangée.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Name of the User parameter (type Linear Color, without 'User.') that receives the color of the detection particles. The Niagara systems must declare it and bind it to the particle color. None = the Niagara color is kept."))
+	FName DetectionParticlesColorParameter = TEXT("ParticleColor");
+
+	// Couleur de toute l'aspiration quand la détection trouve le joueur ou une trace (bleu de la poussière bleue)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Color of all the detection particles when the detection finds the player or a blue dust trace."))
+	FLinearColor DetectionParticlesFoundColor = FLinearColor(0.1f, 0.45f, 1.f, 1.f);
+
+	// Couleur de toute l'aspiration quand la détection ne trouve rien (gris)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Color of all the detection particles when the detection finds nothing."))
+	FLinearColor DetectionParticlesEmptyColor = FLinearColor(0.35f, 0.35f, 0.35f, 1.f);
+
+	// GROS tremblement de toute la poussière bleue du joueur pendant l'aspiration (tant qu'un effet de détection est en vie).
+	// Garder un net écart avec le tremblement de poursuite pour que les deux se distinguent (0 = aucun)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ClampMin = "0", Units = "Centimeters",
+		ToolTip = "BIG shake amplitude of all the player's blue dust traces during the detection effect (while any detection particle system is alive). Keep it clearly above the chase shake. 0 = no shake."))
+	float DetectionDustShakeAmplitude = 10.f;
+
+	// MOYEN tremblement de toute la poussière bleue pendant toute la poursuite (Chase), jusqu'à la mort de la Créature (0 = aucun)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ClampMin = "0", Units = "Centimeters",
+		ToolTip = "MEDIUM shake amplitude of all the player's blue dust traces for the whole chase, until the chase ends (death of the creature...). 0 = no shake."))
+	float ChaseDustShakeAmplitude = 3.f;
+
+	// Durée des transitions entre les niveaux de tremblement (aucun, moyen, gros)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ClampMin = "0", Units = "Seconds",
+		ToolTip = "Blend time between shake levels (none, medium chase shake, big detection shake)."))
+	float DustShakeBlendTime = 0.3f;
 };

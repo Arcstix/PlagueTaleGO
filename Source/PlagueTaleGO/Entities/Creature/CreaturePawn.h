@@ -13,6 +13,7 @@ class ACreatureSpawnPoint;
 class ABoardNode;
 class ACreaturePathVisual;
 class UBlueDustTrailComponent;
+class UNiagaraComponent;
 class UCreatureBodyComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCreatureLifeStateChanged, ACreaturePawn*, Creature, ECreatureLifeState, NewState);
@@ -284,8 +285,24 @@ private:
 	void ShowUpcomingDetectionZone();
 	void HideUpcomingDetectionZone();
 
-	// Particules de chaque case de la zone vers la Créature : effet « poussière bleue » sur une case
-	// avec le joueur ou une trace, effet gris sur une case vide
+	// Particules de chaque case de la zone vers la Créature (l'aspiration). Couleur selon le résultat global :
+	// toute la zone en bleu si le joueur ou une trace est dans la zone, toute la zone en gris sinon.
+	// La poussière bleue du joueur tremble tant qu'un de ces effets est en vie
 	void PlayDetectionParticles(const TArray<ABoardNode*>& Zone, const ABoardNode* PlayerNode,
-		const UBlueDustTrailComponent* Trail) const;
+		const UBlueDustTrailComponent* Trail);
+
+	// Un effet d'aspiration a fini (UNiagaraComponent::OnSystemFinished, délégué dynamique : UFUNCTION obligatoire).
+	// Au dernier, le gros tremblement s'arrête (moyen si elle poursuit le joueur)
+	UFUNCTION()
+	void HandleDetectionEffectFinished(UNiagaraComponent* Effect);
+
+	// Tremblement de la poussière bleue selon l'état : GROS pendant l'aspiration, MOYEN pendant la poursuite,
+	// aucun sinon (morte, patrouille). À rappeler après chaque changement de ces états
+	void UpdateDustShake();
+
+	// Effets d'aspiration encore en vie, comptés seulement quand la détection a trouvé le joueur et/ou une trace
+	int32 ActiveDetectionEffects = 0;
+
+	// Dernière amplitude demandée à la trace (évite de renvoyer la même)
+	float RequestedDustShake = 0.f;
 };

@@ -91,6 +91,21 @@ void ABlueDustVisual::SetLifetimeRatio(float Ratio)
 	}
 }
 
+void ABlueDustVisual::SetShake(float Amplitude, float BlendTime)
+{
+	Amplitude = FMath::Max(Amplitude, 0.f);
+	if (FMath::IsNearlyEqual(Amplitude, ShakeTarget))
+	{
+		return;
+	}
+	ShakeFrom = ShakeCurrent;
+	ShakeTarget = Amplitude;
+	ShakeBlendDuration = FMath::Max(BlendTime, 0.f);
+	ShakeBlendElapsed = 0.f;
+	bShakeBlending = true;
+	SetActorTickEnabled(true);   // au moins un Tick pour envoyer la nouvelle valeur au Niagara
+}
+
 // ---------------------------------------------------------------------------
 // Animation
 // ---------------------------------------------------------------------------
@@ -154,9 +169,22 @@ void ABlueDustVisual::Tick(float DeltaSeconds)
 		break;
 	}
 
-	PushParameters();
+	if (bShakeBlending)
+	{
+		ShakeBlendElapsed += DeltaSeconds;
+		const float BlendAlpha = ShakeBlendDuration > KINDA_SMALL_NUMBER ? FMath::Clamp(ShakeBlendElapsed / ShakeBlendDuration, 0.f, 1.f) : 1.f;
+		ShakeCurrent = FMath::Lerp(ShakeFrom, ShakeTarget, BlendAlpha);
+		if (BlendAlpha >= 1.f)
+		{
+			ShakeCurrent = ShakeTarget;
+			bShakeBlending = false;
+		}
+	}
 
-	if (Phase == EPhase::Idle || Phase == EPhase::Inactive)
+	PushParameters();   // envoie aussi l'amplitude du tremblement
+
+	// Segment complet et transition du tremblement finie : le Niagara garde la dernière valeur envoyée, plus besoin du Tick
+	if ((Phase == EPhase::Idle || Phase == EPhase::Inactive) && !bShakeBlending)
 	{
 		SetActorTickEnabled(false);
 	}
@@ -232,5 +260,9 @@ void ABlueDustVisual::PushParameters()
 	if (!AlphaParameter.IsNone())
 	{
 		Effect->SetVariableFloat(AlphaParameter, Alpha);
+	}
+	if (!ShakeParameter.IsNone())
+	{
+		Effect->SetVariableFloat(ShakeParameter, ShakeCurrent);
 	}
 }

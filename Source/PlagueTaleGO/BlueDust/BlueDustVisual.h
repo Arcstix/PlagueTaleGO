@@ -53,6 +53,10 @@ public:
 	// Âge de la trace (1 = neuve, vers 0 = sur le point de disparaître), envoyé au Niagara
 	void SetLifetimeRatio(float Ratio);
 
+	// Tremblement : l'amplitude envoyée au Niagara (cm, 0 = immobile) va vers Amplitude en BlendTime secondes
+	// (0 = tout de suite), puis y reste. Ex. gros tremblement pendant l'aspiration du Ver, moyen pendant sa poursuite
+	void SetShake(float Amplitude, float BlendTime);
+
 protected:
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -142,6 +146,11 @@ protected:
 		ToolTip = "Niagara User parameter (Float): remaining lifetime / trail length (1 = new trace). None = not sent."))
 	FName LifetimeRatioParameter = TEXT("LifetimeRatio");
 
+	// Float : amplitude actuelle du tremblement (cm, 0 = immobile). À brancher sur Jitter Position > Jitter Amount
+	UPROPERTY(EditDefaultsOnly, Category = "BlueDust|Niagara Parameters", meta = (
+		ToolTip = "Niagara User parameter (Float): current shake amplitude in cm (0 = still), e.g. when the creature sucks the dust in. Plug it into Jitter Position > Jitter Amount. None = not sent."))
+	FName ShakeParameter = TEXT("DustShake");
+
 private:
 	enum class EPhase : uint8
 	{
@@ -180,4 +189,13 @@ private:
 	float PhaseDuration = 0.f;
 	float Alpha = 1.f;
 	float LifetimeRatio = 1.f;
+
+	// Tremblement (indépendant de la phase) : ShakeCurrent va de ShakeFrom à ShakeTarget en ShakeBlendDuration.
+	// Le Tick ne reste actif que pendant la transition : ensuite le paramètre User garde sa dernière valeur.
+	float ShakeCurrent = 0.f;
+	float ShakeFrom = 0.f;
+	float ShakeTarget = 0.f;
+	float ShakeBlendDuration = 0.f;
+	float ShakeBlendElapsed = 0.f;
+	bool bShakeBlending = false;
 };

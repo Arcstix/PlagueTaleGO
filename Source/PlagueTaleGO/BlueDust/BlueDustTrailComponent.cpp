@@ -251,6 +251,11 @@ void UBlueDustTrailComponent::SpawnVisual(const FBlueDustTrace& Trace)
 	}
 	TraceVisuals.Add(Trace.Node, Visual);
 	Visual->BeginSegment(Trace, Cast<ABoardPawn>(GetOwner()));
+	// Une trace posée pendant un tremblement (ex. le joueur fuit une Créature qui le poursuit) tremble aussi
+	if (AppliedShake > 0.f)
+	{
+		Visual->SetShake(AppliedShake, 0.f);
+	}
 }
 
 void UBlueDustTrailComponent::NotifyTraceRemoved(const FBlueDustTrace& Trace, EBlueDustRemovalReason Reason)
@@ -353,6 +358,47 @@ TArray<FBlueDustTrace> UBlueDustTrailComponent::FindTracesIn(const TArray<ABoard
 		}
 	}
 	return Found;
+}
+
+void UBlueDustTrailComponent::SetTrailShake(UObject* Source, float Amplitude, float BlendTime)
+{
+	if (!Source)
+	{
+		return;
+	}
+	if (Amplitude > 0.f)
+	{
+		ShakeRequests.Add(Source, Amplitude);
+	}
+	else
+	{
+		ShakeRequests.Remove(Source);
+	}
+
+	// La plus forte demande d'une source encore vivante (les sources détruites sont oubliées au passage)
+	float Strongest = 0.f;
+	for (auto It = ShakeRequests.CreateIterator(); It; ++It)
+	{
+		if (!It.Key().IsValid())
+		{
+			It.RemoveCurrent();
+			continue;
+		}
+		Strongest = FMath::Max(Strongest, It.Value());
+	}
+
+	if (FMath::IsNearlyEqual(Strongest, AppliedShake))
+	{
+		return;
+	}
+	AppliedShake = Strongest;
+	for (const TPair<TObjectPtr<ABoardNode>, TWeakObjectPtr<ABlueDustVisual>>& Pair : TraceVisuals)
+	{
+		if (ABlueDustVisual* Visual = Pair.Value.Get())
+		{
+			Visual->SetShake(AppliedShake, BlendTime);
+		}
+	}
 }
 
 ABoardNode* UBlueDustTrailComponent::GetNextTowardOwner(const ABoardNode* Node) const

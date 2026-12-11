@@ -93,6 +93,27 @@ Les cubes des points de détection (`DetectionCubes` de `ACreaturePathVisual`) p
   où elle est morte et au tour où elle réapparaît (`Spawn`) : `HandleCreatureTurnFinished` ignore ces tours
   (`!IsActive()` et `bIgnoreNextTurnFinished`).
 
+## Aspiration (particules de détection)
+
+À chaque détection, chaque case de la zone envoie des particules vers la Créature (`ACreaturePawn::PlayDetectionParticles`).
+Depuis le 11/12/2026 (demande GP), la couleur dépend du **résultat global** : toute la zone en bleu si le joueur ou une trace
+est dans la zone, toute la zone en gris sinon (avant : choix case par case).
+- Niagara : `Detection Particles Found` / `Detection Particles Empty` (vide = Found pour les deux), dans `DA_Entity_Creature`.
+- Couleur envoyée par le code dans le paramètre User `ParticleColor` (Linear Color, nom réglable : `Detection Particles Color Parameter`),
+  valeurs `Detection Particles Found Color` (bleu) / `Detection Particles Empty Color` (gris).
+- Contrat Niagara : déclarer `User.ParticleColor` et le brancher sur la couleur des particules (Initialize Particle > Color).
+  Sinon le Niagara garde sa propre couleur.
+- Tremblement (11/12/2026) : toutes les traces de poussière bleue du joueur tremblent pendant l'aspiration, même hors
+  de la zone, à deux niveaux bien distincts, calculés par `ACreaturePawn::UpdateDustShake` :
+  - **gros** (`Detection Dust Shake Amplitude`, 10 cm) pendant toute l'aspiration, **seulement si elle aspire le joueur
+    et/ou une trace** (aspiration à vide : rien) : du lancement des effets au `OnSystemFinished` du dernier
+    (compteur `ActiveDetectionEffects`, compté seulement dans ce cas). Les Niagara d'aspiration doivent donc finir seuls (pas de boucle infinie) ;
+  - **moyen** (`Chase Dust Shake Amplitude`, 3 cm) pendant toute la poursuite (`Mode == Chase`) ;
+  - **aucun** dès que la Créature n'est plus active (mort), en patrouille, et dans `EndPlay`.
+  Transitions en `Dust Shake Blend Time`. `UpdateDustShake` est rappelé à chaque changement : `SetLifeState`, `FinishDetecting`,
+  fin d'un effet. Envoyé par `UBlueDustTrailComponent::SetTrailShake(this, …)` : avec plusieurs Créatures, la plus forte demande gagne. Contrat côté
+  `NS_BlueDust` : paramètre User `DustShake` (voir `BlueDust/CLAUDE.md` § 7).
+
 ### Pistes (non faites)
 
 - Supports posés sur les murs proches.

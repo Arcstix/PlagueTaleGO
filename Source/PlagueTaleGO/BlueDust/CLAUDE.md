@@ -94,6 +94,7 @@ Accès : `GameFlow->GetPlayerPawn()->GetBlueDustTrail()` (`APlayerPawn`, include
 | Statue | `SuppressTrail(Statue)` : tout retirer (`Suppressed`) + bloquer tant que la statue existe |
 | Bloquer sans effacer | `AddEmissionBlocker(Source)` / `RemoveEmissionBlocker(Source)` / `IsEmissionBlocked()` (plusieurs bloqueurs cumulables) |
 | Changer X en jeu | `SetTrailLength(N)` (raccourcit les traces existantes, jamais ne les rallonge ; 0 = tout retirer) |
+| Effet visuel sur la trace | `SetTrailShake(Source, Amplitude, BlendTime)` : toutes les traces (même celles posées ensuite) tremblent avec la plus forte demande en cours ; 0 = la source retire sa demande. Utilisé par le Ver (11/12/2026). Aucune trace modifiée |
 | Réagir | `OnTraceAdded(Trace)`, `OnTraceRemoved(Trace, Reason)`, `OnTrailUpdated(Trail)`, `OnEmissionBlockedChanged(bBlocked)` |
 
 ## 6. Recettes
@@ -141,6 +142,7 @@ absent ou **d'un autre type** est ignoré sans message (piège rencontré : vér
 | `SegmentLength` | Float | Longueur actuelle (cm) | Optionnel : Spawn Rate proportionnel |
 | `TrailAlpha` | Float | 1, puis 1 → 0 pendant le fondu final | *Scale Color* > Scale Alpha (tous les émetteurs) |
 | `LifetimeRatio` | Float | Durée restante / `TrailLength` (1 = neuve) | Inutilisé (âge non distingué pour l'instant) |
+| `DustShake` | Float | Amplitude du tremblement (cm), décroît jusqu'à 0 ; 0 au repos | *Jitter Position* > Jitter Amount (Particle Update, tous les émetteurs) |
 
 Réglages obligatoires des émetteurs :
 - **Local Space décoché** (espace monde) : le code déplace le composant `Effect` au centre du segment à chaque frame ;
