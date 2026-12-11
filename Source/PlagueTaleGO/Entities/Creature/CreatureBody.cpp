@@ -57,9 +57,13 @@ void ACreatureBody::Setup(UCreatureBodyStyle* InStyle, const ABoardPawn* InHead)
 		AddInstanceComponent(Spikes);
 		SpikeComponents.Add(Spikes);
 
+		// Matériau choisi : celui du mesh dans le style, sinon celui de tous les piques, sinon ceux du mesh (nullptr)
+		UMaterialInterface* ChosenMaterial = Entry.Material ? Entry.Material.Get() : Style->SpikeMaterial.Get();
+
 		for (int32 Slot = 0; Slot < Spikes->GetNumMaterials(); ++Slot)
 		{
-			if (UMaterialInstanceDynamic* Material = Spikes->CreateDynamicMaterialInstance(Slot))
+			// Instance dynamique (pour le Dissolve) du matériau choisi, ou du matériau du mesh sur ce slot
+			if (UMaterialInstanceDynamic* Material = Spikes->CreateDynamicMaterialInstance(Slot, ChosenMaterial))
 			{
 				SpikeMaterials.Add(Material);
 			}
