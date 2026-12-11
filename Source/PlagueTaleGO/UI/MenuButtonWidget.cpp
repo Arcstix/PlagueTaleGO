@@ -52,6 +52,12 @@ void UMenuButtonWidget::Press()
 	OnClicked.Broadcast(this);
 }
 
+void UMenuButtonWidget::ClearSounds()
+{
+	Super::ClearSounds();
+	ClickSound = FGameplayTag();
+}
+
 void UMenuButtonWidget::HandleButtonClicked()
 {
 	Press();

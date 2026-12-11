@@ -1,9 +1,8 @@
 ﻿#include "MenuOptionWidget.h"
 #include "PlagueTaleGO/UI/Theme/MenuWidgetStyle.h"
-#include "PlagueTaleGO/PlagueTaleGO.h"
 #include "PlagueTaleGO/Audio/AudioTags.h"
 #include "Components/Border.h"
-#include "Components/Button.h"
+#include "MenuButtonWidget.h"
 #include "Components/TextBlock.h"
 
 UMenuOptionWidget::UMenuOptionWidget(const FObjectInitializer& ObjectInitializer)
@@ -26,10 +25,8 @@ void UMenuOptionWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 
-	if (PreviousButton->GetIsFocusable() || NextButton->GetIsFocusable())
-	{
-		UE_LOG(LogPlagueTaleGO, Warning, TEXT("[UI] %s : décocher « Is Focusable » sur PreviousButton et NextButton, sinon le clavier ne fonctionne plus après un clic."), *GetNameSafe(GetClass()));
-	}
+	PreviousButton->ClearSounds();
+	NextButton->ClearSounds();
 	PreviousButton->OnClicked.AddDynamic(this, &UMenuOptionWidget::HandlePreviousClicked);
 	NextButton->OnClicked.AddDynamic(this, &UMenuOptionWidget::HandleNextClicked);
 }
@@ -75,12 +72,12 @@ void UMenuOptionWidget::SetSelectedIndex(int32 InIndex)
 	RefreshValue();
 }
 
-void UMenuOptionWidget::HandlePreviousClicked()
+void UMenuOptionWidget::HandlePreviousClicked(UMenuButtonWidget* Button)
 {
 	Adjust(-1);
 }
 
-void UMenuOptionWidget::HandleNextClicked()
+void UMenuOptionWidget::HandleNextClicked(UMenuButtonWidget* Button)
 {
 	Adjust(1);
 }
