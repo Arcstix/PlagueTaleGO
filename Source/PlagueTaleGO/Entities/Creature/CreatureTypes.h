@@ -49,3 +49,22 @@ enum class ECreatureMode : uint8
 	// Poursuit le joueur ou la poussière bleue (tâche 14)
 	Chase		//UMETA(ToolTip = "Chases the player or the blue dust.")
 };
+
+// État d'animation de la tête, lu par l'Anim Blueprint (ACreaturePawn::GetAnimState / OnAnimStateChanged).
+UENUM(BlueprintType)
+enum class ECreatureAnimState : uint8
+{
+	// Avance sur son trajet
+	Patrol,
+
+	// Arrêtée sur un point de détection, attend son délai (la zone clignote pendant le dernier tour du joueur).
+	// Animation jouée une fois, puis figée sur sa dernière image (réglage de l'Anim Blueprint)
+	DetectionPreparation	UMETA(DisplayName = "Detection Preparation"),
+
+	// Détecte (particules). À la fin de l'animation, UCreatureAnimInstance appelle NotifyDetectionAnimationFinished :
+	// passage dans le même tour à Chase (joueur ou poussière trouvé) ou à Patrol (rien trouvé)
+	Detection,
+
+	// Poursuit le joueur
+	Chase
+};
