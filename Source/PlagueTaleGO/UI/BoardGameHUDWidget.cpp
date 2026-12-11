@@ -11,6 +11,11 @@ void UBoardGameHUDWidget::NativeOnInitialized()
 	RestartButton->OnClicked.AddDynamic(this, &UBoardGameHUDWidget::HandleRestartClicked);
 }
 
+void UBoardGameHUDWidget::SetPauseButtonVisible(bool bVisible)
+{
+	PauseButton->SetVisibility(bVisible ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
+}
+
 void UBoardGameHUDWidget::HandlePauseClicked(UMenuButtonWidget* Button)
 {
 	if (ABoardHUD* BoardHUD = GetBoardHUD())

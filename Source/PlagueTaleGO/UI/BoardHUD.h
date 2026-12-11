@@ -13,10 +13,10 @@ class UMenuScreenWidget;
 /**
  * Interface d'un niveau de plateau (HUD Class du GameMode) : crée les widgets, ne décide d'aucune règle de jeu.
  * - interface en jeu (boutons Pause / Relancer) : cachée pendant la pause, à la victoire et en quittant le niveau ;
- * - menu pause : SEUL à mettre le jeu en pause (SetPause) et à l'en sortir. Refusé après la victoire et pendant un changement de niveau ;
- * - écran de fin à la victoire (observe UGameFlowSubsystem::OnStateChanged) ; fondu d'entrée du niveau.
- * Quitter le niveau depuis l'interface (Request*) : la pause et les widgets sont fermés avant le fondu au noir,
- * sinon ils resteraient dessinés par-dessus (UMG est rendu au-dessus du fondu de caméra).
+ * - menu pause : SEUL à mettre le jeu en pause (SetPause) et à l'en sortir. Refusé après la victoire ou la défaite et pendant un changement de niveau ;
+ * - écran de fin à la victoire, bouton Pause caché à la défaite (observe UGameFlowSubsystem::OnStateChanged) ; fondu d'entrée du niveau.
+ * Tout changement de niveau (observe UBoardLevelFlowSubsystem::OnTransitionStarted) : la pause et les widgets sont fermés avant
+ * le fondu au noir, sinon ils resteraient dessinés par-dessus (UMG est rendu au-dessus du fondu de caméra).
  */
 UCLASS()
 class PLAGUETALEGO_API ABoardHUD : public AHUD
@@ -70,6 +70,9 @@ private:
 	UFUNCTION()
 	void HandlePauseMenuBackRequested(UMenuScreenWidget* Screen);
 
+	UFUNCTION()
+	void HandleLevelTransitionStarted();
+
 	void ShowLevelEnd();
 	void SetGamePaused(bool bPaused);
 	void SetGameHUDVisible(bool bVisible);
@@ -89,5 +92,6 @@ private:
 	FTimerHandle LevelEndTimer;
 	bool bPauseMenuOpen = false;
 	bool bLevelEnded = false;
+	bool bDefeated = false;
 	bool bLeavingLevel = false;
 };

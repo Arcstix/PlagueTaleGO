@@ -8,6 +8,7 @@
 #include "PlagueTaleGO/Player/BoardPlayerController.h"
 #include "PlagueTaleGO/Progression/BoardLevelFlowSubsystem.h"
 #include "PlagueTaleGO/Turns/GameFlowSubsystem.h"
+#include "PlagueTaleGO/Turns/States/DefeatState.h"
 #include "PlagueTaleGO/Turns/States/VictoryState.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -24,9 +25,10 @@ void ABoardHUD::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (const UBoardLevelFlowSubsystem* LevelFlow = UBoardLevelFlowSubsystem::Get(this))
+	if (UBoardLevelFlowSubsystem* LevelFlow = UBoardLevelFlowSubsystem::Get(this))
 	{
 		LevelFlow->FadeIn(GetOwningPlayerController());
+		LevelFlow->OnTransitionStarted.AddDynamic(this, &ABoardHUD::HandleLevelTransitionStarted);
 	}
 
 	UWorld* World = GetWorld();
@@ -57,6 +59,12 @@ void ABoardHUD::BeginPlay()
 
 void ABoardHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	// Le subsystem de la Game Instance survit au HUD : sans désabonnement, il garderait un abonné détruit
+	if (UBoardLevelFlowSubsystem* LevelFlow = UBoardLevelFlowSubsystem::Get(this))
+	{
+		LevelFlow->OnTransitionStarted.RemoveDynamic(this, &ABoardHUD::HandleLevelTransitionStarted);
+	}
+
 	UWorld* World = GetWorld();
 	if (UGameFlowSubsystem* GameFlow = World ? World->GetSubsystem<UGameFlowSubsystem>() : nullptr)
 	{
@@ -76,7 +84,7 @@ void ABoardHUD::OpenPauseMenu()
 {
 	const UBoardLevelFlowSubsystem* LevelFlow = UBoardLevelFlowSubsystem::Get(this);
 	APlayerController* PlayerController = GetOwningPlayerController();
-	if (bPauseMenuOpen || bLevelEnded || bLeavingLevel || !PauseMenuWidgetClass || !PlayerController || (LevelFlow && LevelFlow->IsTransitioning()))
+	if (bPauseMenuOpen || bLevelEnded || bDefeated || bLeavingLevel || !PauseMenuWidgetClass || !PlayerController || (LevelFlow && LevelFlow->IsTransitioning()))
 	{
 		return;
 	}
@@ -166,7 +174,6 @@ void ABoardHUD::RequestRestartLevel()
 	{
 		return;
 	}
-	PrepareLevelExit();
 	LevelFlow->RestartLevel();
 }
 
@@ -177,7 +184,6 @@ void ABoardHUD::RequestOpenMenu()
 	{
 		return;
 	}
-	PrepareLevelExit();
 	LevelFlow->OpenMenu();
 }
 
@@ -188,8 +194,12 @@ void ABoardHUD::RequestOpenLevel(int32 LevelIndex)
 	{
 		return;
 	}
-	PrepareLevelExit();
 	LevelFlow->OpenLevel(LevelIndex);
+}
+
+void ABoardHUD::HandleLevelTransitionStarted()
+{
+	PrepareLevelExit();
 }
 
 void ABoardHUD::PrepareLevelExit()
@@ -209,6 +219,17 @@ void ABoardHUD::PrepareLevelExit()
 // ---------------------------------------------------------------------------
 void ABoardHUD::HandleGameFlowStateChanged(UGameFlowState* NewState)
 {
+	if (NewState && NewState->IsA<UDefeatState>())
+	{
+		// Le niveau se relance seul (UDefeatState) : seul Relancer reste proposé, pour passer le délai
+		bDefeated = true;
+		if (GameHUDWidget)
+		{
+			GameHUDWidget->SetPauseButtonVisible(false);
+		}
+		return;
+	}
+
 	UWorld* World = GetWorld();
 	if (!World || !NewState || !NewState->IsA<UVictoryState>())
 	{
