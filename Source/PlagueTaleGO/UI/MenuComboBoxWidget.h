@@ -7,7 +7,7 @@
 
 class UBorder;
 class UComboBoxString;
-class UMenuButtonStyle;
+class UMenuComboBoxStyle;
 class UMenuComboBoxWidget;
 class UTextBlock;
 
@@ -43,6 +43,7 @@ public:
 	FOnMenuComboBoxChanged OnSelectionChanged;
 
 protected:
+	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual void NativePreConstruct() override;
 	virtual void NativeOnInitialized() override;
 	virtual void ApplyVisuals() override;
@@ -59,8 +60,8 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ToolTip = "Text shown on the left of the select box."))
 	FText LabelText;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ToolTip = "Look of the row: font and colors of the label, backgrounds of the Background border. The select box itself is styled in the WBP."))
-	TObjectPtr<UMenuButtonStyle> Style;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ToolTip = "Look of the row (text role and colors of the label, backgrounds of the Background border) and of the select box. Empty = layout of the WBP."))
+	TObjectPtr<UMenuComboBoxStyle> Style;
 
 	UPROPERTY(EditAnywhere, Category = "Audio", meta = (Categories = "Audio", ToolTip = "Played when the selection changes. Empty = silent."))
 	FGameplayTag ChangeSound;

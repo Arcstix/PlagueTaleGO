@@ -1,5 +1,5 @@
 ﻿#include "MenuOptionWidget.h"
-#include "MenuButtonStyle.h"
+#include "PlagueTaleGO/UI/Theme/MenuWidgetStyle.h"
 #include "PlagueTaleGO/PlagueTaleGO.h"
 #include "PlagueTaleGO/Audio/AudioTags.h"
 #include "Components/Border.h"
@@ -49,6 +49,7 @@ bool UMenuOptionWidget::Adjust(int32 Step)
 	SelectedIndex = NewIndex;
 	RefreshValue();
 	PlaySound(ChangeSound);
+	PlayPressAnimation();
 	OnValueChanged.Broadcast(this, SelectedIndex);
 	return true;
 }
@@ -91,26 +92,9 @@ void UMenuOptionWidget::RefreshValue()
 
 void UMenuOptionWidget::ApplyVisuals()
 {
-	const FSlateColor TextColor(UMenuButtonStyle::GetTextColor(Style, IsHighlighted()));
-	SetRenderOpacity(UMenuButtonStyle::GetOpacity(Style, IsAvailable()));
-	if (Label)
-	{
-		Label->SetColorAndOpacity(TextColor);
-	}
-	Value->SetColorAndOpacity(TextColor);
-
-	if (!Style)
-	{
-		return;
-	}
-	if (Label)
-	{
-		Label->SetFont(Style->Font);
-	}
-	Value->SetFont(Style->Font);
-	if (Background)
-	{
-		Background->SetBrush(IsHighlighted() ? Style->HighlightedBackground : Style->NormalBackground);
-		Background->SetPadding(Style->Padding);
-	}
+	const bool bIsHighlighted = IsHighlighted();
+	SetRenderOpacity(UMenuWidgetStyle::GetOpacity(Style, IsAvailable()));
+	UMenuWidgetStyle::ApplyToText(Style, Label, bIsHighlighted);
+	UMenuWidgetStyle::ApplyToText(Style, Value, bIsHighlighted);
+	UMenuWidgetStyle::ApplyToBackground(Style, Background, bIsHighlighted);
 }

@@ -1,5 +1,5 @@
 ﻿#include "MenuSliderWidget.h"
-#include "MenuButtonStyle.h"
+#include "PlagueTaleGO/UI/Theme/MenuSliderStyle.h"
 #include "PlagueTaleGO/Audio/AudioTags.h"
 #include "Components/Border.h"
 #include "Components/Slider.h"
@@ -45,6 +45,7 @@ bool UMenuSliderWidget::Adjust(int32 Step)
 	}
 	Slider->SetValue(NewValue);
 	CommitValue(NewValue);
+	PlayPressAnimation();
 	return true;
 }
 
@@ -113,32 +114,13 @@ void UMenuSliderWidget::RefreshValue()
 
 void UMenuSliderWidget::ApplyVisuals()
 {
-	const FSlateColor TextColor(UMenuButtonStyle::GetTextColor(Style, IsHighlighted()));
-	SetRenderOpacity(UMenuButtonStyle::GetOpacity(Style, IsAvailable()));
-	if (Label)
+	const bool bIsHighlighted = IsHighlighted();
+	SetRenderOpacity(UMenuWidgetStyle::GetOpacity(Style, IsAvailable()));
+	UMenuWidgetStyle::ApplyToText(Style, Label, bIsHighlighted);
+	UMenuWidgetStyle::ApplyToText(Style, Value, bIsHighlighted);
+	UMenuWidgetStyle::ApplyToBackground(Style, Background, bIsHighlighted);
+	if (Style)
 	{
-		Label->SetColorAndOpacity(TextColor);
-	}
-	if (Value)
-	{
-		Value->SetColorAndOpacity(TextColor);
-	}
-
-	if (!Style)
-	{
-		return;
-	}
-	if (Label)
-	{
-		Label->SetFont(Style->Font);
-	}
-	if (Value)
-	{
-		Value->SetFont(Style->Font);
-	}
-	if (Background)
-	{
-		Background->SetBrush(IsHighlighted() ? Style->HighlightedBackground : Style->NormalBackground);
-		Background->SetPadding(Style->Padding);
+		Style->ApplyToSlider(Slider);
 	}
 }

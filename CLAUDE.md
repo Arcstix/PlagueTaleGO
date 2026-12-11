@@ -36,6 +36,7 @@ L'équipe utilise l'app Claude, pas Claude Code : les CLAUDE.md ne sont **pas ch
 | `/Source/PlagueTaleGO/Entities/Creature/CLAUDE.md` | La Créature (le Ver) : corps visible (spline, piques, désagrégation), contrat des assets |
 | `/Source/PlagueTaleGO/MainMenu/CLAUDE.md` | Menu principal : écran titre, sélection des niveaux sur un rail, rapprochement, lancement, construction de la scène |
 | `/Source/PlagueTaleGO/UI/CLAUDE.md` | Widgets génériques des menus (bouton, icône, option, slider, selectbox, écran navigable), interface en jeu, menu pause, paramètres (`Settings/`) |
+| `/Source/PlagueTaleGO/UI/Theme/CLAUDE.md` | Thème de l'interface : tokens (palette, rôles de texte), styles par famille, Board Text / Board Panel, animations des boutons |
 | `/Source/PlagueTaleGOEditor/CLAUDE.md` | Level Editor : données (`Level/`), outil (module éditeur), invariants, recettes d'extension, décisions |
 
 ## Plan du dépôt
@@ -61,6 +62,7 @@ PlagueTaleGO.uproject
 - **GD / LD** : peuvent créer et régler les **Data Assets de définition** (types de cases, d'entités, d'objets) utilisés par le Level Editor.
 - Les Blueprints sont des **sous-classes minces** des classes C++ (mesh, matériaux, valeurs de réglage). La logique de jeu reste en C++.
 - Conséquence : toute donnée qu'un LD doit régler est un `UPROPERTY(EditAnywhere)` commenté et rangé dans une catégorie claire (ex. `Board|Level`).
+- **Interface** : toute l'équipe peut régler le thème : tokens (Project Settings > Game > Board UI Theme), Data Assets de style (`UI/Styles/`), Designer et animations des WBP. Pas de scripting Blueprint (devs). Guide : document partagé « Guide du thème UI — Plague Tale GO » (https://claude.ai/artifact/9WP3F4si75tvwpnxrncWsr). Détails techniques : `/Source/PlagueTaleGO/UI/Theme/CLAUDE.md`.
 - **Sons** : tout le monde peut en intégrer (bibliothèque `DA_AudioLibrary`, Sound Overrides des Data Assets, ambiance d'un niveau). Guide : document partagé « Guide audio — Plague Tale GO » (https://claude.ai/artifact/KmwHnSM7EVKp6SkPsw19jZ). Créer un nouvel événement sonore reste un travail de dev.
 
 ### Construire un niveau
@@ -100,7 +102,10 @@ Ne pas placer ni régler d'`ABoardNode` à la main : elles sont générées par 
 | `NS_` | Niagara System | `FX/` |
 | `WBP_` | Widget Blueprint (interface) | `UI/Widgets/` (génériques : boutons, lignes d'option), `UI/HUD/MainMenu/` (écrans du menu), `UI/HUD/Level/` (en jeu) |
 | `T_` / `T_Icon_` | Texture / icône de bouton | `Assets/Textures/`, `Assets/Textures/Icons/` |
-| `DA_ButtonStyle_` | Style de bouton de menu (Data Asset `Menu Button Style`) | `UI/Styles/` |
+| `DA_ButtonStyle_` / `DA_RowStyle_` / `DA_SliderStyle_` / `DA_ComboBoxStyle_` / `DA_PanelStyle_` | Styles du thème (Data Assets `Menu Button Style`, `Menu Widget Style`, `Menu Slider Style`, `Menu Combo Box Style`, `Menu Panel Style`) | `UI/Styles/` |
+| `Font_` / `FontFace_` | Police (asset *Font*, choisi dans les rôles de texte) / Font Face importée (`FontFace_<Nom>_<Typeface>`) | `UI/Fonts/` |
+| `T_UI_` / `M_UI_` / `MI_UI_` | Textures d'interface (9-slice…) / matériaux d'interface (domaine User Interface) | `Assets/Textures/UI/`, `Materials/UI/` |
+| `WBP_ThemeGallery` | Galerie de test du thème (jamais référencée en jeu) | `UI/Debug/` |
 | `DA_LevelSequence` | Ordre des niveaux (un seul) | `Data/Levels/` |
 | `DA_CreatureBody_` | Style du corps de la Créature (Data Asset `Creature Body Style`) | `Data/Creature/` |
 
@@ -150,6 +155,10 @@ Ne pas placer ni régler d'`ABoardNode` à la main : elles sont générées par 
 | Menu pause | `UBoardPauseMenuWidget` (`WBP_PauseMenu`), `ABoardHUD` | Jeu en pause, fond flouté : Fermer, Relancer, Menu, Précédent / Suivant |
 | Paramètres | `UBoardSettingsWidget` (`WBP_Settings`), `UBoardGameUserSettings` | Mode d'affichage, résolution, volumes ; ouverts depuis l'écran titre |
 | Corps (visible) de la Créature | `UCreatureBodyComponent`, `ACreatureBody`, `UCreatureBodyStyle` | Spline qui suit la tête et piques posés autour ; purement visuel (les cases restent bloquées par `ACreaturePawn`) |
+| Thème / token | `UBoardUIThemeSettings`, tags `UI.Color.*` / `UI.Text.*` | Valeurs partagées de l'interface (couleurs de la palette, rôles de texte) réglées dans Project Settings > Board UI Theme |
+| Rôle de texte | `FBoardTextStyle` (tag `UI.Text.*`) | Police, taille et couleur d'une catégorie de textes (titre, bouton…) |
+| Style (d'interface) | `UBoardUIStyle` et sous-classes (`UMenuButtonStyle`…) | Data Asset d'apparence d'une famille de widgets, choisi par instance |
+| Board Text / Board Panel | `UBoardTextBlock`, `UBoardPanel` | Texte et panneau dont l'apparence vient du thème (palette UMG > Board) |
 | Canal de volume | `FBoardVolumeChannel` | Volume réglable par le joueur (une Sound Class), déclaré dans Project Settings > Board Audio |
 
 ## Maintenance de ces fichiers

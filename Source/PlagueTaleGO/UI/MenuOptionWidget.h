@@ -6,7 +6,7 @@
 
 class UBorder;
 class UButton;
-class UMenuButtonStyle;
+class UMenuWidgetStyle;
 class UMenuOptionWidget;
 class UTextBlock;
 
@@ -67,8 +67,8 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ToolTip = "Text shown on the left of the option."))
 	FText LabelText;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ToolTip = "Look of the row: font and colors of the texts, backgrounds of the Background border. Empty = layout of the WBP."))
-	TObjectPtr<UMenuButtonStyle> Style;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ToolTip = "Look of the row: text role and colors of the texts, backgrounds of the Background border. Empty = layout of the WBP."))
+	TObjectPtr<UMenuWidgetStyle> Style;
 
 	UPROPERTY(EditAnywhere, Category = "Audio", meta = (Categories = "Audio", ToolTip = "Played when the value changes. Empty = silent."))
 	FGameplayTag ChangeSound;

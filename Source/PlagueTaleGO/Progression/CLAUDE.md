@@ -12,7 +12,7 @@
   - zone d'infos : « Level 2 / 5 - Name » (plus tard : objectifs façon Hitman GO) ;
   - **Restart** : recharge le niveau ; **Next** : niveau suivant de la séquence, **caché** au dernier niveau et sur une
     map hors séquence ; **Menu** : ouvre le menu principal **directement sur la sélection des niveaux**, caméra sur le
-    niveau quitté (désactivé si aucune map de menu n'est réglée).
+    niveau quitté (grisé, avec un son de refus, si aucune map de menu n'est réglée).
 - Tout changement de niveau passe par un **fondu au noir, image et son**, et chaque niveau (ou le menu) commence par un
   fondu depuis le noir.
 - Un niveau gagné est **sauvegardé** comme terminé. **Déblocage séquentiel** : le niveau N est jouable si N-1 est terminé
@@ -33,7 +33,7 @@ Progression/
 UI/
   BoardHUD.h/.cpp                 ABoardHUD (HUD Class de ABoardGameMode) : fondu d'entrée, écran de fin à la victoire,
                                   interface en jeu et pause (UI/CLAUDE.md)
-  BoardLevelEndWidget.h/.cpp      UBoardLevelEndWidget : logique des boutons et du texte d'infos (BindWidget)
+  BoardLevelEndWidget.h/.cpp      UBoardLevelEndWidget : logique des boutons (UMenuButtonWidget, thème) et du texte d'infos (BindWidget)
 Hors des dossiers : UVictoryState::Enter (MarkCurrentLevelCompleted), ABoardGameMode (HUDClass par défaut),
   PlagueTaleGO.Build.cs (UMG, Slate, SlateCore), DefaultGame.ini (cuisson de /Game/Data/Levels)
 Assets : Content/Data/Levels/DA_LevelSequence, Content/UI/HUD/Level/WBP_LevelEnd, Content/Blueprints/UI/BP_BoardHUD
@@ -84,7 +84,7 @@ PlayerMove ─► UVictoryState::Enter ─► UBoardLevelFlowSubsystem::MarkCurr
 |---|---|
 | `Content/Data/Levels/DA_LevelSequence` (Data Asset `Board Level Sequence`) | `Levels` : les maps dans l'ordre, `Display Name` en anglais |
 | Project Settings > Game > Board Levels | `Level Sequence` = `DA_LevelSequence`, `Menu Level` = `L_MainMenu`, `Fade Duration` (image et son) |
-| `Content/UI/HUD/Level/WBP_LevelEnd` (parent `BoardLevelEndWidget`) | Boutons nommés `RestartButton`, `MenuButton`, `NextButton` ; texte optionnel `LevelInfoText` |
+| `Content/UI/HUD/Level/WBP_LevelEnd` (parent `BoardLevelEndWidget`) | `RestartButton`, `MenuButton`, `NextButton` = des **`WBP_MenuButton` / `WBP_MenuIconButton`** (style, libellé et sons sur l'instance) ; texte optionnel `LevelInfoText` (Board Text conseillé) |
 | `Content/Blueprints/UI/BP_BoardHUD` (parent `BoardHUD`) | `Level End Widget Class` = `WBP_LevelEnd`, `Level End Delay` |
 | `BP_BoardGameMode` | `HUD Class` = `BP_BoardHUD` |
 | `DefaultGame.ini` | `/Game/Data/Levels` cuit d'office (référencé seulement par les Project Settings, comme `/Game/Audio`) |
@@ -143,6 +143,7 @@ des niveaux à son ouverture : après une commande de progression, `LevelFlow.Me
 | 30/11/2026 | Bouton Menu → menu ouvert sur la sélection, centré sur le niveau quitté (`ConsumeMenuReturn`) | Choix de l'équipe (modèle Hitman GO) |
 | 30/11/2026 | Fondu audio à chaque changement de niveau (`bShouldFadeAudio`, natif) | Choix de l'équipe ; aucun asset (Sound Mix) à maintenir |
 | 30/11/2026 | Map de démarrage = `L_MainMenu` | Le jeu s'ouvre sur le menu |
+| 08/12/2026 | Boutons de l'écran de fin = `UMenuButtonWidget` ; Menu indisponible (grisé, son de refus) au lieu de désactivé ; un seul choix (`bChoiceMade` + écran non cliquable) | Thème UI (`UI/Theme/CLAUDE.md`) : mêmes styles, sons et animations que les menus |
 
 ## 9. Pièges UE rencontrés
 
@@ -169,5 +170,4 @@ des niveaux à son ouverture : après une commande de progression, `LevelFlow.Me
 
 - Objectifs par niveau façon Hitman GO (mallette, nombre de coups…) : à définir par les GD.
 - Fin de la séquence : que se passe-t-il après le dernier niveau (crédits, retour au menu) ?
-- Sons de l'écran de fin (clic de bouton, apparition) : non branchés. Les boutons du menu ont les leurs
-  (`UMenuButtonWidget`) : l'écran de fin pourrait les réutiliser.
+- Son d'apparition de l'écran de fin : non branché (les boutons ont ceux de `UMenuButtonWidget` depuis le 08/12/2026).

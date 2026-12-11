@@ -6,6 +6,16 @@
 #include "MenuNavigableWidget.generated.h"
 
 class UMenuNavigableWidget;
+class UWidgetAnimation;
+
+// État affiché dans le Designer UMG uniquement, pour régler le thème sans lancer le jeu
+UENUM()
+enum class EMenuPreviewState : uint8
+{
+	Normal,
+	Highlighted,
+	Unavailable
+};
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMenuNavigableEvent, UMenuNavigableWidget*, Widget);
 
@@ -14,6 +24,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMenuNavigableEvent, UMenuNavigabl
  * Surlignage commun à la souris et au clavier (jamais de focus Slate), disponibilité, sons de survol et de refus.
  * Le survol d'un enfant Visible (bouton, Border de fond, slider…) remonte jusqu'au widget : tout l'élément réagit.
  * Les sous-classes appliquent leur apparence dans ApplyVisuals et réagissent à Press (Entrée) et Adjust (← →).
+ * Animations optionnelles du WBP (onglet Animations, noms exacts) : HighlightAnim, jouée en avant au surlignage et en arrière
+ * à sa sortie ; PressAnim, jouée à la validation ou au changement de valeur. Elles animent transforms, opacité et paramètres
+ * de matériau ; les couleurs restent celles du style (une piste de couleur serait écrasée).
  */
 UCLASS(Abstract)
 class PLAGUETALEGO_API UMenuNavigableWidget : public UUserWidget
@@ -53,6 +66,8 @@ public:
 	FOnMenuNavigableEvent OnHovered;
 
 protected:
+	virtual void NativePreConstruct() override;
+	virtual void BeginDestroy() override;
 	virtual void NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual void NativeOnMouseLeave(const FPointerEvent& InMouseEvent) override;
 
@@ -60,7 +75,9 @@ protected:
 
 	void PlaySound(const FGameplayTag& Event) const;
 
-	// Pour une animation propre au WBP (optionnel) : l'apparence est déjà appliquée par le C++
+	void PlayPressAnimation();
+
+	// Réaction propre au WBP en plus de HighlightAnim (optionnel) : l'apparence est déjà appliquée par le C++
 	UFUNCTION(BlueprintImplementableEvent, Category = "UI")
 	void OnHighlightChanged(bool bIsHighlighted);
 
@@ -70,7 +87,24 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Audio", meta = (Categories = "Audio", ToolTip = "Played when the widget is used while unavailable. Empty = silent."))
 	FGameplayTag DeniedSound;
 
+	UPROPERTY(Transient, meta = (BindWidgetAnimOptional))
+	TObjectPtr<UWidgetAnimation> HighlightAnim;
+
+	UPROPERTY(Transient, meta = (BindWidgetAnimOptional))
+	TObjectPtr<UWidgetAnimation> PressAnim;
+
+#if WITH_EDITORONLY_DATA
+	UPROPERTY(EditAnywhere, Category = "UI|Preview", meta = (ToolTip = "State shown in the UMG Designer only, to tune the theme without playing. No effect in game."))
+	EMenuPreviewState DesignPreviewState = EMenuPreviewState::Normal;
+#endif
+
 private:
+#if WITH_EDITOR
+	void HandleThemeChanged();
+
+	FDelegateHandle ThemeChangedHandle;
+#endif
+
 	bool bHighlighted = false;
 	bool bAvailable = true;
 	bool bNavigationManaged = false;

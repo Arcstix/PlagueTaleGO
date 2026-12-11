@@ -1,6 +1,6 @@
 ﻿#include "BoardLevelEndWidget.h"
 #include "PlagueTaleGO/Progression/BoardLevelFlowSubsystem.h"
-#include "Components/Button.h"
+#include "MenuButtonWidget.h"
 #include "Components/TextBlock.h"
 
 #define LOCTEXT_NAMESPACE "BoardLevelEndWidget"
@@ -20,8 +20,8 @@ void UBoardLevelEndWidget::Refresh()
 {
 	const UBoardLevelFlowSubsystem* LevelFlow = UBoardLevelFlowSubsystem::Get(this);
 
-	RestartButton->SetIsEnabled(LevelFlow != nullptr);
-	MenuButton->SetIsEnabled(LevelFlow && LevelFlow->HasMenuLevel());
+	RestartButton->SetAvailable(LevelFlow != nullptr);
+	MenuButton->SetAvailable(LevelFlow && LevelFlow->HasMenuLevel());
 	NextButton->SetVisibility(LevelFlow && LevelFlow->HasNextLevel() ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 
 	if (!LevelInfoText || !LevelFlow)
@@ -35,34 +35,47 @@ void UBoardLevelEndWidget::Refresh()
 			FText::AsNumber(Index + 1), FText::AsNumber(LevelFlow->GetLevelCount()), LevelFlow->GetCurrentLevelDisplayName()));
 }
 
-void UBoardLevelEndWidget::DisableButtons()
+bool UBoardLevelEndWidget::TryConsumeChoice()
 {
-	RestartButton->SetIsEnabled(false);
-	MenuButton->SetIsEnabled(false);
-	NextButton->SetIsEnabled(false);
+	if (bChoiceMade)
+	{
+		return false;
+	}
+	bChoiceMade = true;
+	SetVisibility(ESlateVisibility::HitTestInvisible);
+	return true;
 }
 
-void UBoardLevelEndWidget::HandleRestartClicked()
+void UBoardLevelEndWidget::HandleRestartClicked(UMenuButtonWidget* Button)
 {
-	DisableButtons();
+	if (!TryConsumeChoice())
+	{
+		return;
+	}
 	if (UBoardLevelFlowSubsystem* LevelFlow = UBoardLevelFlowSubsystem::Get(this))
 	{
 		LevelFlow->RestartLevel();
 	}
 }
 
-void UBoardLevelEndWidget::HandleMenuClicked()
+void UBoardLevelEndWidget::HandleMenuClicked(UMenuButtonWidget* Button)
 {
-	DisableButtons();
+	if (!TryConsumeChoice())
+	{
+		return;
+	}
 	if (UBoardLevelFlowSubsystem* LevelFlow = UBoardLevelFlowSubsystem::Get(this))
 	{
 		LevelFlow->OpenMenu();
 	}
 }
 
-void UBoardLevelEndWidget::HandleNextClicked()
+void UBoardLevelEndWidget::HandleNextClicked(UMenuButtonWidget* Button)
 {
-	DisableButtons();
+	if (!TryConsumeChoice())
+	{
+		return;
+	}
 	if (UBoardLevelFlowSubsystem* LevelFlow = UBoardLevelFlowSubsystem::Get(this))
 	{
 		LevelFlow->OpenNextLevel();
