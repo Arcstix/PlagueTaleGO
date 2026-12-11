@@ -1,5 +1,63 @@
 ﻿#include "MenuScreenWidget.h"
 #include "MenuNavigableWidget.h"
+#include "Animation/WidgetAnimation.h"
+#include "Animation/WidgetAnimationState.h"
+
+void UMenuScreenWidget::NativeOnInitialized()
+{
+	Super::NativeOnInitialized();
+	// Délégué natif plutôt que l'événement On Animation Finished : un WBP qui surcharge ce dernier sans appeler Parent
+	// empêcherait l'écran de se cacher
+	OnAnimationFinishedPlaying().AddUObject(this, &UMenuScreenWidget::HandleAnimationFinished);
+}
+
+void UMenuScreenWidget::ShowScreen(ESlateVisibility InVisibility)
+{
+	bHiding = false;
+	SetVisibility(InVisibility);
+	OnScreenShown();
+	OnShown();
+	if (!ShowAnim)
+	{
+		return;
+	}
+	// Fermeture en cours : repartir en avant depuis le point atteint plutôt que de sauter au début
+	if (IsAnimationPlaying(ShowAnim))
+	{
+		PlayAnimationForward(ShowAnim);
+	}
+	else
+	{
+		PlayAnimation(ShowAnim);
+	}
+}
+
+void UMenuScreenWidget::HideScreen(bool bImmediate)
+{
+	if (bImmediate || !ShowAnim || GetVisibility() == ESlateVisibility::Collapsed)
+	{
+		bHiding = false;
+		if (ShowAnim)
+		{
+			StopAnimation(ShowAnim);
+		}
+		SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+	bHiding = true;
+	SetVisibility(ESlateVisibility::HitTestInvisible);
+	PlayAnimationReverse(ShowAnim);
+}
+
+void UMenuScreenWidget::HandleAnimationFinished(FWidgetAnimationState& State)
+{
+	if (!bHiding || State.GetAnimation() != ShowAnim)
+	{
+		return;
+	}
+	bHiding = false;
+	SetVisibility(ESlateVisibility::Collapsed);
+}
 
 void UMenuScreenWidget::SetNavigableButtons(const TArray<UMenuNavigableWidget*>& InButtons)
 {
@@ -49,11 +107,6 @@ void UMenuScreenWidget::OnScreenShown()
 	{
 		HighlightIndex(DefaultButtonIndex, false);
 	}
-}
-
-void UMenuScreenWidget::NotifyShown()
-{
-	OnShown();
 }
 
 bool UMenuScreenWidget::HandleNavigate(FIntPoint Direction)

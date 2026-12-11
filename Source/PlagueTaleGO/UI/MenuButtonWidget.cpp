@@ -1,5 +1,5 @@
 ﻿#include "MenuButtonWidget.h"
-#include "MenuButtonStyle.h"
+#include "PlagueTaleGO/UI/Theme/MenuButtonStyle.h"
 #include "PlagueTaleGO/PlagueTaleGO.h"
 #include "PlagueTaleGO/Audio/AudioTags.h"
 #include "Components/Button.h"
@@ -48,6 +48,7 @@ void UMenuButtonWidget::Press()
 		return;
 	}
 	PlaySound(ClickSound);
+	PlayPressAnimation();
 	OnClicked.Broadcast(this);
 }
 
@@ -59,12 +60,8 @@ void UMenuButtonWidget::HandleButtonClicked()
 void UMenuButtonWidget::ApplyVisuals()
 {
 	const bool bIsHighlighted = IsHighlighted();
-	SetRenderOpacity(UMenuButtonStyle::GetOpacity(Style, IsAvailable()));
-
-	if (Label)
-	{
-		Label->SetColorAndOpacity(FSlateColor(UMenuButtonStyle::GetTextColor(Style, bIsHighlighted)));
-	}
+	SetRenderOpacity(UMenuWidgetStyle::GetOpacity(Style, IsAvailable()));
+	UMenuWidgetStyle::ApplyToText(Style, Label, bIsHighlighted);
 	if (Icon)
 	{
 		Icon->SetColorAndOpacity(UMenuButtonStyle::GetIconColor(Style, bIsHighlighted));
@@ -77,7 +74,6 @@ void UMenuButtonWidget::ApplyVisuals()
 
 	if (Label)
 	{
-		Label->SetFont(Style->Font);
 		Label->SetJustification(Style->Justification);
 	}
 
@@ -109,10 +105,10 @@ void UMenuButtonWidget::ApplyVisuals()
 	// Surligné au clavier = même fond qu'au survol : l'état « Normal » de Slate prend le fond surligné
 	FButtonStyle ButtonStyle = Button->GetStyle();
 	ButtonStyle
-		.SetNormal(bIsHighlighted ? Style->HighlightedBackground : Style->NormalBackground)
-		.SetHovered(Style->HighlightedBackground)
-		.SetPressed(Style->PressedBackground)
-		.SetDisabled(Style->NormalBackground)
+		.SetNormal(Style->GetBackground(bIsHighlighted))
+		.SetHovered(Style->GetBackground(true))
+		.SetPressed(Style->GetPressedBackground())
+		.SetDisabled(Style->GetBackground(false))
 		.SetNormalPadding(Style->Padding)
 		.SetPressedPadding(Style->Padding);
 	Button->SetStyle(ButtonStyle);
