@@ -50,6 +50,7 @@ void ACreaturePawn::Spawn()
 	DetectionCenter = nullptr;
 	ChaseTarget = nullptr;
 	bChaseTargetIsPlayer = false;
+	ChasePath.Reset();
 
 	// Au spawn, la tête regarde vers la première case du trajet
 	if (SpawnNode && Path.Num() > 0)
@@ -74,8 +75,9 @@ void ACreaturePawn::Remove(ECreatureRemovalReason Reason)
 		return;
 	}
 
-	// Retirée du plateau : corps et case libérés, pion caché
+	// Retirée du plateau : corps et case libérés, pion caché, poursuite oubliée
 	ClearBody();
+	ChasePath.Reset();
 	if (UBoardSubsystem* Board = GetBoardSubsystem())
 	{
 		Board->UnregisterPawn(this);
@@ -410,6 +412,12 @@ void ACreaturePawn::StartTurn()
 		return;
 	}
 
+	// En Chase : le chemin dessiné est gardé, et prolongé jusqu'à la nouvelle case du joueur
+	if (Mode == ECreatureMode::Chase)
+	{
+		UpdateChasePath();
+	}
+
 	bTakingTurn = true;
 	StepsLeft = GetStepsThisTurn();
 	ContinueTurn();
@@ -532,7 +540,10 @@ void ACreaturePawn::FinishDetecting()
 		// Joueur ou trace de poussière bleue, même conséquence (pas de one-shot) : elle sait maintenant
 		// où est le joueur et le poursuit indéfiniment, sans jamais refaire de détection.
 		// Seule sa mort (éclairée, spawn neutralisé) arrête la poursuite. Elle commence au tour suivant.
+		// Elle dessine tout de suite son chemin jusqu'au joueur ; ensuite il ne fait que s'allonger.
 		Mode = ECreatureMode::Chase;
+		ChasePath.Reset();
+		UpdateChasePath();
 		return;
 	}
 
@@ -679,19 +690,8 @@ ABoardNode* ACreaturePawn::ChooseNextStep() const
 		}
 	case ECreatureMode::Chase:
 		{
-			// Elle connaît la position du joueur : chemin le plus court jusqu'à sa case actuelle,
-			// recalculé à chaque pas, en contournant corps, spawn et cases occupées
-			const UBoardSubsystem* Board = GetBoardSubsystem();
-			ABoardNode* PlayerNode = GetPlayerNode();
-			if (!Board || !PlayerNode)
-			{
-				return nullptr;
-			}
-			// À longueur égale, elle préfère le chemin qui passe par le plus de poussière bleue
-			const UBlueDustTrailComponent* Trail = GetPlayerTrail();
-			const TArray<ABoardNode*> Route = Board->FindPathAStarPreferring(GetCurrentNode(), PlayerNode, /*bAvoidOccupied*/ true,
-				[Trail](const ABoardNode* Node) { return Trail && Trail->HasTraceAt(Node); });
-			return Route.IsEmpty() ? nullptr : Route[0];
+			// La prochaine case du chemin dessiné (UpdateChasePath) : il ne change pas en cours de route
+			return ChasePath.IsEmpty() ? nullptr : ChasePath[0].Get();
 		}
 	default:
 		return nullptr;
@@ -712,7 +712,15 @@ bool ACreaturePawn::OnStepFinished(ABoardNode* ReachedNode)
 		return false;
 	}
 
-	// Chase : elle continue vers le joueur avec les pas qui lui restent
+	// Chase : la case atteinte sort du chemin, puis elle continue avec les pas qui lui restent
+	if (Mode == ECreatureMode::Chase)
+	{
+		if (!ChasePath.IsEmpty() && ChasePath[0] == ReachedNode)
+		{
+			ChasePath.RemoveAt(0);
+		}
+		return true;
+	}
 	if (Mode != ECreatureMode::Patrol)
 	{
 		return true;
@@ -732,10 +740,84 @@ bool ACreaturePawn::OnStepFinished(ABoardNode* ReachedNode)
 	return true;
 }
 
+// ---------------------------------------------------------------------------
+// Chemin de poursuite
+// ---------------------------------------------------------------------------
+TArray<ABoardNode*> ACreaturePawn::FindChaseRoute(ABoardNode* From, ABoardNode* To) const
+{
+	const UBoardSubsystem* Board = GetBoardSubsystem();
+	if (!Board || !From || !To)
+	{
+		return {};
+	}
+
+	// Le plus court en nombre de pas ; à longueur égale, celui qui passe par le plus de poussière bleue.
+	// Les cases occupées ne sont pas évitées : le chemin sert plusieurs tours, l'occupation sera vérifiée au moment du pas.
+	const UBlueDustTrailComponent* Trail = GetPlayerTrail();
+	return Board->FindPathAStarPreferring(From, To, /*bAvoidOccupied*/ false,
+		[Trail](const ABoardNode* Node) { return Trail && Trail->HasTraceAt(Node); });
+}
+
+void ACreaturePawn::SetChasePath(const TArray<ABoardNode*>& Nodes)
+{
+	ChasePath.Reset(Nodes.Num());
+	for (ABoardNode* Node : Nodes)
+	{
+		ChasePath.Add(Node);
+	}
+}
+
+void ACreaturePawn::UpdateChasePath()
+{
+	const UBoardSubsystem* Board = GetBoardSubsystem();
+	ABoardNode* PlayerNode = GetPlayerNode();
+	if (!Board || !PlayerNode)
+	{
+		return;
+	}
+
+	// Pas encore de chemin, ou chemin coupé (case devenue bloquée : son propre corps, une porte…) :
+	// elle le redessine en entier depuis sa tête. C'est le seul cas où le chemin change.
+	const bool bBroken = ChasePath.ContainsByPredicate([Board](const TObjectPtr<ABoardNode>& Node)
+	{
+		return !Node || Board->IsNodeBlocked(Node);
+	});
+	if (ChasePath.IsEmpty() || bBroken)
+	{
+		SetChasePath(FindChaseRoute(GetCurrentNode(), PlayerNode));
+		UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s dessine son chemin vers le joueur : %d case(s)%s."),
+			*GetName(), ChasePath.Num(), bBroken ? TEXT(" (ancien chemin coupé)") : TEXT(""));
+		return;
+	}
+
+	// Le joueur est déjà sur le chemin (il est revenu sur ses pas) : le chemin s'arrête à lui
+	const int32 PlayerIndex = ChasePath.Find(PlayerNode);
+	if (PlayerIndex != INDEX_NONE)
+	{
+		ChasePath.SetNum(PlayerIndex + 1);
+		return;
+	}
+
+	// Sinon : le chemin est gardé tel quel, et prolongé de la fin jusqu'à la nouvelle case du joueur
+	const TArray<ABoardNode*> Extension = FindChaseRoute(ChasePath.Last(), PlayerNode);
+	if (Extension.IsEmpty())
+	{
+		// Impossible de prolonger depuis la fin : en dernier recours, nouveau chemin depuis la tête
+		SetChasePath(FindChaseRoute(GetCurrentNode(), PlayerNode));
+		UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s ne peut pas prolonger son chemin : nouveau chemin de %d case(s)."),
+			*GetName(), ChasePath.Num());
+		return;
+	}
+	for (ABoardNode* Node : Extension)
+	{
+		ChasePath.Add(Node);
+	}
+}
+
 void ACreaturePawn::OnNoStepAvailable()
 {
-	// Chase : aucun chemin vers le joueur pour l'instant (corps, autre Créature, case bloquée…).
-	// Elle reste en Chase et attend sur place : elle réessaiera au prochain tour, sans nouvelle détection.
+	// Chase : chemin vide (aucun chemin vers le joueur pour l'instant : corps, case bloquée…).
+	// Elle reste en Chase et attend sur place : UpdateChasePath réessaiera au prochain tour, sans nouvelle détection.
 	if (Mode == ECreatureMode::Chase)
 	{
 		UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s : aucun chemin vers le joueur ce tour-ci, elle attend."), *GetName());

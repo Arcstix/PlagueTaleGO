@@ -138,6 +138,9 @@ public:
 	// Déclenche le Chase, mais n'est pas suivie : en Chase, elle va vers la case actuelle du joueur.
 	ABoardNode* GetChaseTarget() const { return ChaseTarget; }
 
+	// Chemin de poursuite actuel (de la prochaine case à celle du joueur), pour un futur visuel
+	const TArray<TObjectPtr<ABoardNode>>& GetChasePath() const { return ChasePath; }
+
 	// Éclairée sur sa tête par le LightArtefact : retirée (réapparition selon le Data Asset)
 	virtual void OnLitByArtefact(UBoardItem* Item, ABoardNode* Node) override;
 	
@@ -199,6 +202,11 @@ protected:
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
 	TObjectPtr<ABoardNode> ChaseTarget;
 
+	// Chemin de poursuite : les cases à parcourir, de la prochaine à la case du joueur.
+	// Dessiné à la détection, puis seulement prolongé (jamais redessiné, sauf s'il est coupé).
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
+	TArray<TObjectPtr<ABoardNode>> ChasePath;
+
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
 	bool bChaseTargetIsPlayer = false;
 
@@ -249,6 +257,16 @@ private:
 
 	// Passe en mode Detecting sur Center (seulement depuis un point de détection du trajet)
 	void StartDetecting(ABoardNode* Center);
+
+	// Chemin le plus court de From à To ; à longueur égale, celui avec le plus de poussière bleue
+	TArray<ABoardNode*> FindChaseRoute(ABoardNode* From, ABoardNode* To) const;
+
+	// Remplace ChasePath par Nodes
+	void SetChasePath(const TArray<ABoardNode*>& Nodes);
+
+	// Début de tour en Chase (et à la détection) : dessine le chemin s'il n'y en a pas (ou s'il est coupé),
+	// sinon le garde et le prolonge jusqu'à la case actuelle du joueur
+	void UpdateChasePath();
 
 	// Fait la détection et en tire la suite : joueur ou trace = Chase (sans fin), rien = Patrol
 	void FinishDetecting();
