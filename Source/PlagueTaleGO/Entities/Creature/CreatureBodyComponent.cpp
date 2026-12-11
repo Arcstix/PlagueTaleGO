@@ -93,8 +93,8 @@ void UCreatureBodyComponent::HandleLifeStateChanged(ACreaturePawn* Creature, ECr
 		}
 		else if (PreviousLifeState == ECreatureLifeState::Active)
 		{
-			// La tête : Skeletal Mesh animé, ou Static Mesh de la racine
-			Body->Disintegrate(Creature->GetHeadMesh());
+			// La racine d'un ABoardPawn est son mesh : la tête
+			Body->Disintegrate(Cast<UStaticMeshComponent>(Creature->GetRootComponent()));
 		}
 	}
 	PreviousLifeState = NewState;

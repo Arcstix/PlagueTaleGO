@@ -4,6 +4,8 @@
 #include "Board.h"
 #include "DrawDebugHelpers.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
 #include "PlagueTaleGO/PlagueTaleGO.h"
 
 ABoard::ABoard()
@@ -19,6 +21,23 @@ ABoard::ABoard()
 	LinkMeshes->SetupAttachment(SceneRoot);
 	// Les traits ne doivent pas intercepter le clic destiné aux cases
 	LinkMeshes->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	// Calque néon : ne contient que les traits allumés (liens accessibles), redessinés par-dessus les traits normaux.
+	// Composant séparé pour ne jamais toucher au matériau des traits normaux, souvent réglé niveau par niveau.
+	LinkHighlightMeshes = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("LinkHighlightMeshes"));
+	LinkHighlightMeshes->SetupAttachment(SceneRoot);
+	LinkHighlightMeshes->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	// Movable : ses instances changent à chaque tour
+	LinkHighlightMeshes->SetMobility(EComponentMobility::Movable);
+	LinkHighlightMeshes->SetCastShadow(false);   // un néon ne projette pas d'ombre
+
+	// Matériau par défaut. ConstructorHelpers charge un asset depuis le constructeur C++ (uniquement là) ;
+	// le chemin est celui créé par Scripts/Python/create_link_neon_material.py. Modifiable dans BP_Board.
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> NeonMaterial(TEXT("/Game/Materials/MI_LinkNeon.MI_LinkNeon"));
+	if (NeonMaterial.Succeeded())
+	{
+		LinkHighlightMaterial = NeonMaterial.Object;
+	}
 }
 
 void ABoard::Tick(float DeltaSeconds)
@@ -169,6 +188,11 @@ void ABoard::RebuildLinkVisuals()
 		return;
 	}
 	LinkMeshes->ClearInstances();
+	LinkTransforms.Reset();
+
+	// Les traits changent : les surbrillances en cours n'ont plus de sens
+	HighlightedLinks.Reset();
+	RefreshLinkHighlights();
 
 	UStaticMesh* Mesh = LinkMeshes->GetStaticMesh();
 	if (!Mesh)
@@ -206,7 +230,107 @@ void ABoard::RebuildLinkVisuals()
 			FVector(Length / MeshLength, LinkThickness, LinkThickness));
 
 		LinkMeshes->AddInstance(InstanceTransform, /*bWorldSpace*/ true);
+		// Mémorisé pour le calque néon : il redessine ce trait au même endroit
+		LinkTransforms.Add(FBoardLink::Make(Link.A, Link.B), InstanceTransform);
 	}
 
 	UE_LOG(LogPlagueTaleGO, Verbose, TEXT("[Board] %d traits dessinés"), LinkMeshes->GetInstanceCount());
+}
+
+void ABoard::SetLinkHighlighted(FIntPoint A, FIntPoint B, bool bHighlighted)
+{
+	const FBoardLink Link = FBoardLink::Make(A, B);
+	if (!LinkTransforms.Contains(Link))
+	{
+		UE_LOG(LogPlagueTaleGO, Warning, TEXT("[Board] Surbrillance : aucun trait dessiné entre (%d, %d) et (%d, %d)"),
+			A.X, A.Y, B.X, B.Y);
+		return;
+	}
+
+	const bool bChanged = bHighlighted ? !HighlightedLinks.Contains(Link) : HighlightedLinks.Contains(Link);
+	if (!bChanged)
+	{
+		return;
+	}
+	if (bHighlighted)
+	{
+		HighlightedLinks.Add(Link);
+	}
+	else
+	{
+		HighlightedLinks.Remove(Link);
+	}
+	RefreshLinkHighlights();
+}
+
+void ABoard::ClearLinkHighlights()
+{
+	if (HighlightedLinks.IsEmpty())
+	{
+		return;
+	}
+	HighlightedLinks.Reset();
+	RefreshLinkHighlights();
+}
+
+bool ABoard::GetLinkTransform(FIntPoint A, FIntPoint B, FTransform& OutTransform) const
+{
+	if (const FTransform* Found = LinkTransforms.Find(FBoardLink::Make(A, B)))
+	{
+		OutTransform = *Found;
+		return true;
+	}
+	return false;
+}
+
+UStaticMesh* ABoard::GetLinkMesh() const
+{
+	return LinkMeshes ? LinkMeshes->GetStaticMesh() : nullptr;
+}
+
+void ABoard::RefreshLinkHighlights()
+{
+	if (!LinkHighlightMeshes)
+	{
+		return;
+	}
+
+	// On redessine tout le calque : au plus 4 traits (les voisines du joueur), c'est négligeable.
+	// Plus simple que RemoveInstance, qui décale les index des instances suivantes.
+	LinkHighlightMeshes->ClearInstances();
+
+	if (HighlightedLinks.IsEmpty())
+	{
+		return;
+	}
+
+	// Mesh : celui du calque s'il a été choisi dans le BP, sinon le même que les traits normaux
+	if (!LinkHighlightMeshes->GetStaticMesh() && LinkMeshes)
+	{
+		LinkHighlightMeshes->SetStaticMesh(LinkMeshes->GetStaticMesh());
+	}
+
+	// Matériau appliqué par le code : un réglage posé sur le Board d'un niveau ne peut pas l'écraser
+	if (LinkHighlightMaterial)
+	{
+		LinkHighlightMeshes->SetMaterial(0, LinkHighlightMaterial);
+	}
+
+	// Un float par instance, lu par M_LinkNeon (nœud PerInstanceCustomData) : 1 = néon allumé.
+	// Doit être réglé AVANT d'ajouter les instances (la propriété est privée dans le moteur : passer par le setter).
+	LinkHighlightMeshes->SetNumCustomDataFloats(1);
+
+	for (const FBoardLink& Link : HighlightedLinks)
+	{
+		// Même trait que le normal, un peu plus épais et un peu plus haut pour le recouvrir sans scintillement
+		FTransform Transform = LinkTransforms.FindChecked(Link);
+		const FVector Scale = Transform.GetScale3D();
+		Transform.SetScale3D(FVector(Scale.X, Scale.Y * LinkHighlightThicknessScale, Scale.Z * LinkHighlightThicknessScale));
+		Transform.AddToTranslation(FVector(0.f, 0.f, LinkHighlightZOffset));
+
+		const int32 Index = LinkHighlightMeshes->AddInstance(Transform, /*bWorldSpace*/ true);
+		LinkHighlightMeshes->SetCustomDataValue(Index, 0, 1.f, /*bMarkRenderStateDirty*/ false);
+	}
+	// Un seul envoi au GPU pour toutes les instances
+	LinkHighlightMeshes->MarkRenderStateDirty();
 }

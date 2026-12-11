@@ -15,8 +15,6 @@
 #include "PlagueTaleGO/Turns/GameFlowSubsystem.h"
 #include "PlagueTaleGO/BlueDust/BlueDustTrailComponent.h"
 #include "DrawDebugHelpers.h"
-#include "Components/SkeletalMeshComponent.h"
-#include "Components/StaticMeshComponent.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -24,20 +22,6 @@
 ACreaturePawn::ACreaturePawn()
 {
 	BodyVisual = CreateDefaultSubobject<UCreatureBodyComponent>(TEXT("BodyVisual"));
-
-	// Tête animée, enfant de la racine : purement visuelle, sans collision (le clic doit atteindre les cases)
-	HeadSkeletalMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("HeadSkeletalMesh"));
-	HeadSkeletalMesh->SetupAttachment(RootComponent);
-	HeadSkeletalMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-}
-
-UMeshComponent* ACreaturePawn::GetHeadMesh() const
-{
-	if (HeadSkeletalMesh && HeadSkeletalMesh->GetSkeletalMeshAsset())
-	{
-		return HeadSkeletalMesh;
-	}
-	return Mesh;   // ancien fonctionnement : la tête est le Static Mesh de la racine
 }
 
 bool ACreaturePawn::CanEnterCellOf(const ABoardPawn* Occupant) const

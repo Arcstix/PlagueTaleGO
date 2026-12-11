@@ -6,7 +6,6 @@
 #include "CreatureBodyStyle.generated.h"
 
 class UStaticMesh;
-class UMaterialInterface;
 class UNiagaraSystem;
 
 // Un mesh de pique possible, et ce qui lui est propre
@@ -18,10 +17,6 @@ struct FCreatureBodySpikeMesh
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spike", meta = (
 		ToolTip = "Spike mesh. Expected: pivot at its base, tip along +Z (otherwise fix it with Mesh Rotation Offset)."))
 	TObjectPtr<UStaticMesh> Mesh;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spike", meta = (
-		ToolTip = "Material of this mesh, on all its slots. Empty = Spike Material of the style, or the mesh's own materials. Must have the Dissolve parameter to disintegrate smoothly."))
-	TObjectPtr<UMaterialInterface> Material;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spike", meta = (
 		ClampMin = "0", ToolTip = "Relative chance to pick this mesh. 0 = never picked."))
@@ -66,10 +61,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body|Spikes", meta = (
 		TitleProperty = "Mesh", ToolTip = "Spike meshes, picked at random according to their weight."))
 	TArray<FCreatureBodySpikeMesh> SpikeMeshes;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body|Spikes", meta = (
-		ToolTip = "Material of every spike mesh, on all its slots, unless the mesh entry has its own Material. Empty = the meshes' own materials. Must have the Dissolve parameter to disintegrate smoothly."))
-	TObjectPtr<UMaterialInterface> SpikeMaterial;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body|Spikes", meta = (
 		ClampMin = "1", Units = "Centimeters", ToolTip = "Distance along the axis between two rows of spikes."))

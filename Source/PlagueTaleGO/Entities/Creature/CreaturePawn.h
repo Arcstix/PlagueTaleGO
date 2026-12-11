@@ -14,8 +14,6 @@ class ABoardNode;
 class ACreaturePathVisual;
 class UBlueDustTrailComponent;
 class UCreatureBodyComponent;
-class USkeletalMeshComponent;
-class UMeshComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCreatureLifeStateChanged, ACreaturePawn*, Creature, ECreatureLifeState, NewState);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCreatureTurnFinished, ACreaturePawn*, Creature);
@@ -101,10 +99,6 @@ public:
 	ABoardNode* GetSpawnNode() const { return SpawnNode; }
 
 	void SetPathVisual(ACreaturePathVisual* InPathVisual) { PathVisual = InPathVisual; }
-
-	// Le mesh qui fait la tête : le Skeletal Mesh s'il a un asset, sinon le Static Mesh de la racine
-	UFUNCTION(BlueprintPure, Category = "Creature")
-	UMeshComponent* GetHeadMesh() const;
 	ACreaturePathVisual* GetPathVisual() const { return PathVisual; }
 
 	// --- Corps : cases quittées, bloquées jusqu'au retrait de la Créature ---
@@ -175,11 +169,6 @@ protected:
 	// Corps visible (spline et piques), réglé par son Style dans le BP
 	UPROPERTY(VisibleAnywhere, Category = "Creature")
 	TObjectPtr<UCreatureBodyComponent> BodyVisual;
-
-	// Tête animée : Skeletal Mesh (et son Anim Blueprint) réglés dans le BP. Attachée à la racine (Mesh),
-	// elle suit donc les déplacements et l'orientation de la Créature. Vide = la tête reste le Static Mesh de la racine.
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Creature")
-	TObjectPtr<USkeletalMeshComponent> HeadSkeletalMesh;
 
 	// Cases du corps, de la plus ancienne à la plus récente
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
