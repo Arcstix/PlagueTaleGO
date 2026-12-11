@@ -1,5 +1,5 @@
 ﻿#include "MenuComboBoxWidget.h"
-#include "MenuButtonStyle.h"
+#include "PlagueTaleGO/UI/Theme/MenuComboBoxStyle.h"
 #include "PlagueTaleGO/Audio/AudioTags.h"
 #include "Components/Border.h"
 #include "Components/ComboBoxString.h"
@@ -9,6 +9,17 @@ UMenuComboBoxWidget::UMenuComboBoxWidget(const FObjectInitializer& ObjectInitial
 	: Super(ObjectInitializer)
 {
 	ChangeSound = AudioTags::Menu_OptionChange;
+}
+
+// Police et couleur de la valeur : lues uniquement à la création du widget Slate de la selectbox, donc avant Super
+// (NativePreConstruct arrive trop tard). Les BindWidget sont déjà renseignés ici, Designer compris
+TSharedRef<SWidget> UMenuComboBoxWidget::RebuildWidget()
+{
+	if (Style)
+	{
+		Style->ApplyConstructionProperties(ComboBox);
+	}
+	return Super::RebuildWidget();
 }
 
 void UMenuComboBoxWidget::NativePreConstruct()
@@ -41,6 +52,7 @@ bool UMenuComboBoxWidget::Adjust(int32 Step)
 	}
 	ComboBox->SetSelectedIndex(NewIndex);
 	PlaySound(ChangeSound);
+	PlayPressAnimation();
 	OnSelectionChanged.Broadcast(this, NewIndex);
 	return true;
 }
@@ -95,24 +107,13 @@ void UMenuComboBoxWidget::HandleComboBoxSelectionChanged(FString SelectedItem, E
 
 void UMenuComboBoxWidget::ApplyVisuals()
 {
-	SetRenderOpacity(UMenuButtonStyle::GetOpacity(Style, IsAvailable()));
+	const bool bIsHighlighted = IsHighlighted();
+	SetRenderOpacity(UMenuWidgetStyle::GetOpacity(Style, IsAvailable()));
 	ComboBox->SetIsEnabled(IsAvailable());
-	if (Label)
+	UMenuWidgetStyle::ApplyToText(Style, Label, bIsHighlighted);
+	UMenuWidgetStyle::ApplyToBackground(Style, Background, bIsHighlighted);
+	if (Style)
 	{
-		Label->SetColorAndOpacity(FSlateColor(UMenuButtonStyle::GetTextColor(Style, IsHighlighted())));
-	}
-
-	if (!Style)
-	{
-		return;
-	}
-	if (Label)
-	{
-		Label->SetFont(Style->Font);
-	}
-	if (Background)
-	{
-		Background->SetBrush(IsHighlighted() ? Style->HighlightedBackground : Style->NormalBackground);
-		Background->SetPadding(Style->Padding);
+		Style->ApplyToComboBox(ComboBox);
 	}
 }

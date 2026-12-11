@@ -21,7 +21,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMenuButtonEvent, UMenuButtonWidge
  * jamais par le focus Slate (qui se perd au moindre clic dans le monde).
  * WBP_MenuButton : [Size Box « SizeBox » optionnel] > Button « Button » (Is Focusable décoché) > TextBlock « Label ».
  * WBP_MenuIconButton : même classe, Image « Icon » à la place du texte.
- * L'apparence vient du Style (UMenuButtonStyle, Data Asset partagé) ; texte, icône et sons se règlent sur chaque instance.
+ * L'apparence vient du Style (UMenuButtonStyle, Data Asset partagé, couleurs et police tirées du thème) ;
+ * texte, icône et sons se règlent sur chaque instance.
  */
 UCLASS(Abstract)
 class PLAGUETALEGO_API UMenuButtonWidget : public UMenuNavigableWidget
@@ -61,7 +62,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ToolTip = "Icon shown on the button (needs an Image named Icon in the WBP). Empty = image set in the WBP. Its tint comes from the style."))
 	FSlateBrush IconBrush;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ToolTip = "Look of the button (font, colors, backgrounds, size). Empty = layout of the WBP, label and icon turn white when highlighted."))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ToolTip = "Look of the button (text role, colors, backgrounds, size). Empty = layout of the WBP, label and icon turn white when highlighted."))
 	TObjectPtr<UMenuButtonStyle> Style;
 
 	UPROPERTY(EditAnywhere, Category = "Audio", meta = (Categories = "Audio", ToolTip = "Played when the button is pressed. Empty = silent."))

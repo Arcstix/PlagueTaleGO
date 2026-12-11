@@ -5,7 +5,7 @@
 #include "MenuSliderWidget.generated.h"
 
 class UBorder;
-class UMenuButtonStyle;
+class UMenuSliderStyle;
 class UMenuSliderWidget;
 class USlider;
 class UTextBlock;
@@ -67,8 +67,8 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ClampMin = "1", ToolTip = "Number of steps between 0% and 100% (10 = steps of 10%). Can be overridden by the owner."))
 	int32 StepCount = 10;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ToolTip = "Look of the row: font and colors of the texts, backgrounds of the Background border. Empty = layout of the WBP."))
-	TObjectPtr<UMenuButtonStyle> Style;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ToolTip = "Look of the row (text role and colors of the texts, backgrounds of the Background border) and of the slider. Empty = layout of the WBP."))
+	TObjectPtr<UMenuSliderStyle> Style;
 
 	UPROPERTY(EditAnywhere, Category = "Audio", meta = (Categories = "Audio", ToolTip = "Played at each step while the value changes. Empty = silent."))
 	FGameplayTag ChangeSound;

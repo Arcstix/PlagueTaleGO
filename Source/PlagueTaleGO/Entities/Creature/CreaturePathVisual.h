@@ -4,9 +4,12 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "CreatureTypes.h"   // ECreatureLifeState : un UENUM en paramètre d'une UFUNCTION doit être connu (pas de déclaration anticipée)
 #include "CreaturePathVisual.generated.h"
 
 class UInstancedStaticMeshComponent;
+class UCreatureEntityType;
+class UMaterialInterface;
 class ACreaturePawn;
 class ABoard;
 class ABoardNode;
@@ -25,8 +28,9 @@ class PLAGUETALEGO_API ACreaturePathVisual : public AActor
 public:
 	ACreaturePathVisual();
 
-	// Construit les cubes à partir du trajet de la Créature et des réglages de son Data Asset
-	void Setup(const ACreaturePawn* InCreature, const ABoard* InBoard);
+	// Construit les cubes à partir du trajet de la Créature et des réglages de son Data Asset.
+	// Non const : s'abonne à OnTurnFinished pour allumer les points de détection après son premier tour.
+	void Setup(ACreaturePawn* InCreature, const ABoard* InBoard);
 
 	// Montre ou cache tout le trajet
 	void SetPathVisible(bool bVisible);
@@ -52,7 +56,40 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Creature")
 	TObjectPtr<UInstancedStaticMeshComponent> ZoneCubes;
 
+	// Néon rouge par-dessus les traits du plateau, le long du trajet (spawn → fin)
+	UPROPERTY(VisibleAnywhere, Category = "Creature")
+	TObjectPtr<UInstancedStaticMeshComponent> PathLinks;
+
 private:
+	// Fin du premier tour de chaque vie de la Créature : les points de détection s'allument.
+	// UFUNCTION obligatoire : OnTurnFinished est un délégué dynamique (AddDynamic passe par la réflexion).
+	UFUNCTION()
+	void HandleCreatureTurnFinished(ACreaturePawn* Creature);
+
+	// Mort de la Créature (Waiting ou Gone) : les points de détection reviennent à la normale
+	UFUNCTION()
+	void HandleCreatureLifeStateChanged(ACreaturePawn* Creature, ECreatureLifeState NewState);
+
+	// Allume ou éteint les points de détection : cubes et objets du niveau (sans effet si déjà dans cet état)
+	void SetDetectionPointsLit(const ACreaturePawn& Creature, bool bLit);
+
+	// Règle le paramètre DetectionPointGlowParameter sur les objets du niveau dont un matériau descend de
+	// DetectionPointGlowMaterial (Data Asset). Renvoie le nombre d'emplacements de matériau touchés
+	int32 SetDetectionPointObjectsGlow(const UCreatureEntityType& Type, float Value) const;
+
+	// Matériau des points de détection une fois allumés (lu au Setup)
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> DetectionActiveMaterial;
+
+	// Points de détection actuellement allumés
+	bool bDetectionPointsLit = false;
+
+	// Vrai entre une réapparition et le OnTurnFinished diffusé dans le même tour (ignoré)
+	bool bIgnoreNextTurnFinished = false;
+
+	// Ajoute un néon par lien du trajet, à partir des traits du Board
+	void BuildPathLinks(const ACreaturePawn& Creature, const ABoard& InBoard);
+
 	// Clignotement : bascule la visibilité des cubes de la zone
 	void ToggleZoneBlink();
 

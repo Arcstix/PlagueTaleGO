@@ -4,7 +4,8 @@
 > Ce fichier couvre les widgets partagés par tous les menus (bouton, option, slider, selectbox, écran navigable), l'interface en jeu
 > (boutons Pause / Relancer), le menu pause et le panneau des paramètres (`Settings/`).
 > L'écran de fin de niveau (`BoardLevelEndWidget`) est documenté dans `Progression/CLAUDE.md`, les écrans du menu principal
-> dans `MainMenu/CLAUDE.md`. Branche de développement : `feature/submenus-interfaces`.
+> dans `MainMenu/CLAUDE.md`, le thème (tokens, styles, Board Text / Board Panel, animations) dans `UI/Theme/CLAUDE.md`.
+> Branche de développement : `feature/submenus-interfaces`.
 
 ## 1. Fonctionnement (inspiré de Hitman GO)
 
@@ -36,7 +37,8 @@ UI/
   MenuNavigableWidget.h/.cpp   UMenuNavigableWidget : base de tout élément parcouru au clavier (surlignage, disponibilité,
                                sons de survol / refus, Press, Adjust)
   MenuButtonWidget.h/.cpp      UMenuButtonWidget : bouton générique, texte et / ou icône (WBP_MenuButton, WBP_MenuIconButton)
-  MenuButtonStyle.h/.cpp       UMenuButtonStyle (Data Asset) : police, couleurs texte / icône, fonds, marges, tailles
+  Theme/                       Thème : tokens (Project Settings > Board UI Theme), styles (UMenuWidgetStyle, UMenuButtonStyle,
+                               UMenuSliderStyle, UMenuComboBoxStyle, UMenuPanelStyle), Board Text, Board Panel (Theme/CLAUDE.md)
   MenuOptionWidget.h/.cpp      UMenuOptionWidget : ligne « Libellé ◀ Valeur ▶ », courte liste de valeurs (WBP_MenuOption)
   MenuSliderWidget.h/.cpp      UMenuSliderWidget : ligne « Libellé [slider] 70 % », valeur 0..1 par pas (WBP_MenuSlider)
   MenuComboBoxWidget.h/.cpp    UMenuComboBoxWidget : ligne « Libellé [selectbox] », liste déroulante (WBP_MenuComboBox)
@@ -74,6 +76,11 @@ Affichage : UBoardSettingsWidget ─► UGameUserSettings (SetFullscreenMode, Se
 - **Navigation clavier sans focus Slate** (comme le menu principal, pas de CommonUI) : l'axe de l'écran change d'élément,
   l'axe perpendiculaire appelle `Adjust` sur l'élément surligné (← → : option suivante, un pas de slider, entrée suivante
   de la selectbox). Le survol souris est géré une fois pour tous dans `UMenuNavigableWidget` (`NativeOnMouseEnter`).
+- **Apparition / fermeture d'un écran** : le HUD appelle `ShowScreen` / `HideScreen` (`UMenuScreenWidget`). Animation optionnelle
+  du WBP nommée `ShowAnim` : en avant à l'ouverture, à l'envers à la fermeture, l'écran n'est caché qu'à la fin (délégué natif
+  `OnAnimationFinishedPlaying`). Pendant la fermeture : plus de clics, plus de clavier ; rouvrir repart en avant. La pause
+  reprend le jeu dès le début de l'animation ; quitter le niveau cache le menu sans animation (`HideScreen(true)`).
+  Équivalent Godot : `anim.play_backwards()` puis `await anim.animation_finished` avant `hide()`.
 - **Pause = `APlayerController::SetPause`** : le monde ne tick plus, les timers s'arrêtent, les actions Enhanced Input sans
   *Trigger when Paused* ne se déclenchent plus (le plateau ne reçoit aucun clic). L'UI, les sons 2D d'interface
   (`PlaySound2D`, `bIsUISound = true` par défaut) et le `PlayerTick` du controller continuent.
@@ -109,10 +116,10 @@ Affichage : UBoardSettingsWidget ─► UGameUserSettings (SetFullscreenMode, Se
 | `UI/Widgets/WBP_MenuIconButton` (parent `MenuButtonWidget`) | Size Box `SizeBox` > Button `Button` (**Is Focusable décoché**) > Image `Icon`. L'icône se choisit par instance (`Icon Brush`), la teinte et la taille viennent du style (`Icon`) |
 | `UI/Widgets/WBP_MenuOption` (parent `MenuOptionWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, Button `PreviousButton`, TextBlock `Value`, Button `NextButton` (les 2 Button : **Is Focusable décoché**) |
 | `UI/Widgets/WBP_MenuSlider` (parent `MenuSliderWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, Slider `Slider` (**Is Focusable décoché** ; *Mouse Uses Step* optionnel, la valeur est arrondie au pas par le C++), TextBlock `Value` (%) |
-| `UI/Widgets/WBP_MenuComboBox` (parent `MenuComboBoxWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, ComboBox (String) `ComboBox` (**Is Focusable décoché**, aucune option par défaut : remplie par le code). Style de la liste et du texte dans le WBP |
+| `UI/Widgets/WBP_MenuComboBox` (parent `MenuComboBoxWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, ComboBox (String) `ComboBox` (**Is Focusable décoché**, aucune option par défaut : remplie par le code). Style de la selectbox et de la liste : `Menu Combo Box Style` (`UI/Theme/CLAUDE.md`), sinon celui du WBP |
 | `UI/HUD/MainMenu/WBP_Settings` (parent `BoardSettingsWidget`) | `WindowModeOption` (WBP_MenuOption), `ResolutionComboBox` (WBP_MenuComboBox), Vertical Box `VolumeList` (vide, rempli au lancement), `BackButton` (WBP_MenuButton) ; Class Defaults : `Volume Slider Class` = `WBP_MenuSlider`, `Volume Steps`, `Resolution Presets` (1920x1080, 2560x1440 ; vide = toutes les résolutions de l'écran). Racine **Not Hit-Testable** |
 | `UI/HUD/Level/WBP_GameHUD` (parent `BoardGameHUDWidget`) | `PauseButton`, `RestartButton` (WBP_MenuIconButton), racine **Not Hit-Testable** |
-| `UI/HUD/Level/WBP_PauseMenu` (parent `BoardPauseMenuWidget`) | Background Blur plein écran ; `ResumeButton`, `RestartButton`, `MenuButton`, `PreviousLevelButton`, `NextLevelButton` (WBP_MenuIconButton) ; optionnels `LevelNumberText`, `LevelNameText`. Navigation horizontale par défaut (`Navigation Axis`) |
+| `UI/HUD/Level/WBP_PauseMenu` (parent `BoardPauseMenuWidget`) | Background Blur plein écran ; `ResumeButton`, `RestartButton`, `MenuButton`, `PreviousLevelButton`, `NextLevelButton` (WBP_MenuIconButton) ; optionnels `LevelNumberText`, `LevelNameText`. Navigation horizontale par défaut (`Navigation Axis`). Animation optionnelle `ShowAnim` (ouverture ; jouée à l'envers à la fermeture) |
 | `Blueprints/UI/BP_BoardHUD` | `Game HUD Widget Class` = `WBP_GameHUD`, `Pause Menu Widget Class` = `WBP_PauseMenu` |
 | `Blueprints/BP_BoardPlayerController` | `Pause Action` = `IA_Pause`, `Menu Mapping Context` = `IMC_Menu`, `Menu Navigate / Confirm / Back Action` = `IA_MenuNavigate / Confirm / Back` |
 | `Input/Board/IA_Pause` (Digital, trigger Pressed) | Dans `IMC_Board` : Échap et P. **Trigger when Paused coché** (P ferme aussi la pause) |
@@ -166,6 +173,8 @@ Les Ambient Sounds du niveau sont suspendus en pause : le réglage de la musique
 | 06/12/2026 | Paramètres : volume = slider (pas conservé), mode d'affichage = ◀ ▶, résolution = selectbox | Retour de l'équipe après test (lignes trop génériques) |
 | 06/12/2026 | Résolutions = liste fixe `Resolution Presets` (1920x1080, 2560x1440), vide = détection auto, filtrée à la taille de l'écran | Choix de l'équipe |
 | 06/12/2026 | Selectbox au clavier : ← → changent la valeur sans ouvrir la liste | La liste déroulante passe par le focus Slate, que les menus n'utilisent pas |
+| 08/12/2026 | Apparence des widgets de menu = thème (`UI/Theme/`) : un style par type de widget, animations `HighlightAnim` / `PressAnim`, `Design Preview State` | Intégration de la DA par toute l'équipe (`UI/Theme/CLAUDE.md` § 7) |
+| 09/12/2026 | Ouverture / fermeture des écrans animées par `ShowAnim` (une animation, jouée à l'envers à la fermeture) ; la pause reprend le jeu dès le début de la fermeture | Choix de l'équipe ; même règle de nommage que `HighlightAnim` / `PressAnim`, aucun nœud dans le graph |
 
 ## 8. Pièges UE rencontrés
 
@@ -185,6 +194,8 @@ Les Ambient Sounds du niveau sont suspendus en pause : le réglage de la musique
 - **ComboBox et `ESelectInfo::Direct`** : `SetSelectedIndex` déclenche aussi `OnSelectionChanged` (type `Direct`) ; seuls les
   autres types (clic dans la liste) viennent du joueur. Ne pas vider la liste pendant ce délégué (`SetOptions` ne la
   reconstruit que si elle change).
+- **Cacher un widget à la fin d'une animation** : l'événement BP *On Animation Finished* peut être surchargé dans un WBP sans
+  appeler Parent → `UMenuScreenWidget` écoute le délégué natif `OnAnimationFinishedPlaying`, que le graph ne peut pas couper.
 - **Déplacer une `UPROPERTY` vers une classe parente** (ex. `HoverSound` de `UMenuButtonWidget` vers `UMenuNavigableWidget`)
   garde les valeurs des BP (même nom). La renommer, non (`[CoreRedirects]`).
 
