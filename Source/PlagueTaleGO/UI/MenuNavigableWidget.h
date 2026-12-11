@@ -59,6 +59,9 @@ public:
 	void SetNavigationManaged(bool bInManaged);
 
 	// Identifiant libre pour le propriétaire (ex. canal de volume d'une ligne générée)
+	// Élément intégré à un autre (ex. flèches d'une ligne d'option) : c'est le propriétaire qui joue les sons
+	virtual void ClearSounds();
+
 	FName GetOptionId() const { return OptionId; }
 	void SetOptionId(FName InOptionId) { OptionId = InOptionId; }
 

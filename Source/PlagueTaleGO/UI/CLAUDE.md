@@ -114,7 +114,7 @@ Affichage : UBoardSettingsWidget ─► UGameUserSettings (SetFullscreenMode, Se
 | `DefaultEngine.ini` | `[/Script/Engine.Engine] GameUserSettingsClassName=/Script/PlagueTaleGO.BoardGameUserSettings` (fait) |
 | Project Settings > Game > Board Audio > `Volume Channels` | `Id`, `Display Name`, `Sound Class`, `Default Volume` (Master / Music / Effects pré-remplis dans `DefaultGame.ini`) |
 | `UI/Widgets/WBP_MenuIconButton` (parent `MenuButtonWidget`) | Size Box `SizeBox` > Button `Button` (**Is Focusable décoché**) > Image `Icon`. L'icône se choisit par instance (`Icon Brush`), la teinte et la taille viennent du style (`Icon`) |
-| `UI/Widgets/WBP_MenuOption` (parent `MenuOptionWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, Button `PreviousButton`, TextBlock `Value`, Button `NextButton` (les 2 Button : **Is Focusable décoché**) |
+| `UI/Widgets/WBP_MenuOption` (parent `MenuOptionWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, `PreviousButton` (WBP_MenuIconButton), TextBlock `Value`, `NextButton` (WBP_MenuIconButton). Sur les 2 flèches : `Icon Brush` et `Style` ; leurs sons sont coupés par le code (la ligne joue les siens) |
 | `UI/Widgets/WBP_MenuSlider` (parent `MenuSliderWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, Slider `Slider` (**Is Focusable décoché** ; *Mouse Uses Step* optionnel, la valeur est arrondie au pas par le C++), TextBlock `Value` (%) |
 | `UI/Widgets/WBP_MenuComboBox` (parent `MenuComboBoxWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, ComboBox (String) `ComboBox` (**Is Focusable décoché**, aucune option par défaut : remplie par le code). Style de la selectbox et de la liste : `Menu Combo Box Style` (`UI/Theme/CLAUDE.md`), sinon celui du WBP |
 | `UI/HUD/MainMenu/WBP_Settings` (parent `BoardSettingsWidget`) | `WindowModeOption` (WBP_MenuOption), `ResolutionComboBox` (WBP_MenuComboBox), Vertical Box `VolumeList` (vide, rempli au lancement), `BackButton` (WBP_MenuButton) ; Class Defaults : `Volume Slider Class` = `WBP_MenuSlider`, `Volume Steps`, `Resolution Presets` (1920x1080, 2560x1440 ; vide = toutes les résolutions de l'écran). Racine **Not Hit-Testable** |
@@ -175,6 +175,7 @@ Les Ambient Sounds du niveau sont suspendus en pause : le réglage de la musique
 | 06/12/2026 | Selectbox au clavier : ← → changent la valeur sans ouvrir la liste | La liste déroulante passe par le focus Slate, que les menus n'utilisent pas |
 | 08/12/2026 | Apparence des widgets de menu = thème (`UI/Theme/`) : un style par type de widget, animations `HighlightAnim` / `PressAnim`, `Design Preview State` | Intégration de la DA par toute l'équipe (`UI/Theme/CLAUDE.md` § 7) |
 | 09/12/2026 | Ouverture / fermeture des écrans animées par `ShowAnim` (une animation, jouée à l'envers à la fermeture) ; la pause reprend le jeu dès le début de la fermeture | Choix de l'équipe ; même règle de nommage que `HighlightAnim` / `PressAnim`, aucun nœud dans le graph |
+| 11/12/2026 | Flèches ◀ ▶ des lignes d'option = `UMenuButtonWidget` (WBP_MenuIconButton) ; sons des flèches coupés (`ClearSounds`) | Flèches dans le thème (style, survol, animations) ; pas de double son avec ceux de la ligne |
 
 ## 8. Pièges UE rencontrés
 
