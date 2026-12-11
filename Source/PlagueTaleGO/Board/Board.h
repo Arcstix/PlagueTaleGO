@@ -9,6 +9,8 @@
 #include "Board.generated.h"
 
 class UInstancedStaticMeshComponent;
+class UMaterialInterface;
+class UStaticMesh;
 
 /**
  * Un seul par niveau. Définit la grille (origine = position de l'acteur),
@@ -60,6 +62,22 @@ public:
 	// Bouton « Rebuild Link Visuals » dans le panneau Details
 	UFUNCTION(CallInEditor, Category = "Board|Edition")
 	void RebuildLinkVisuals();
+
+	// --- Surbrillance des liens (feedback joueur) ---
+	// Allume / éteint le trait entre deux cases (l'ordre A/B n'a pas d'importance).
+	// Sans effet si aucun trait n'est dessiné entre ces cases.
+	// Le trait normal n'est pas modifié : une copie néon est dessinée par-dessus, dans le calque LinkHighlightMeshes.
+	void SetLinkHighlighted(FIntPoint A, FIntPoint B, bool bHighlighted);
+
+	// Éteint tous les traits
+	void ClearLinkHighlights();
+
+	// Transform du trait dessiné entre deux cases (ordre A/B indifférent). Faux si aucun trait.
+	// Permet à d'autres visuels (trajet de la Créature) de redessiner un trait par-dessus.
+	bool GetLinkTransform(FIntPoint A, FIntPoint B, FTransform& OutTransform) const;
+
+	// Mesh utilisé pour les traits (choisi dans BP_Board), nul si aucun
+	UStaticMesh* GetLinkMesh() const;
 
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
@@ -128,4 +146,33 @@ protected:
 	// Décalage vertical du trait par rapport aux cases (cm)
 	UPROPERTY(EditAnywhere, Category = "Board|Visuals")
 	float LinkZOffset = 0.f;
+
+	// --- Calque néon des liens accessibles ---
+	// Ne contient que les traits allumés. Mesh vide = même mesh que LinkMeshes.
+	UPROPERTY(VisibleAnywhere, Category = "Board")
+	TObjectPtr<UInstancedStaticMeshComponent> LinkHighlightMeshes;
+
+	// Matériau du néon, appliqué par le code (un niveau ne peut pas l'écraser). Par défaut : MI_LinkNeon.
+	// Il doit lire PerInstanceCustomData[0] (le code y met 1) et cocher « Used with Instanced Static Meshes ».
+	UPROPERTY(EditDefaultsOnly, Category = "Board|Visuals")
+	TObjectPtr<UMaterialInterface> LinkHighlightMaterial;
+
+	// Épaisseur du néon par rapport au trait normal (1.3 = 30 % plus épais, pour le recouvrir)
+	UPROPERTY(EditDefaultsOnly, Category = "Board|Visuals", meta = (ClampMin = "1.0"))
+	float LinkHighlightThicknessScale = 1.3f;
+
+	// Le néon est posé un peu au-dessus du trait normal pour éviter le scintillement entre les deux (cm)
+	UPROPERTY(EditDefaultsOnly, Category = "Board|Visuals", meta = (ClampMin = "0"))
+	float LinkHighlightZOffset = 0.5f;
+
+private:
+	// Redessine le calque néon à partir de HighlightedLinks
+	void RefreshLinkHighlights();
+
+	// Lien (ordre canonique, FBoardLink::Make) → transform de son trait, rempli par RebuildLinkVisuals.
+	// Sert au calque néon et à savoir si un lien a un trait. Pas d'UPROPERTY : aucun UObject dedans.
+	TMap<FBoardLink, FTransform> LinkTransforms;
+
+	// Liens actuellement allumés (état d'exécution, jamais sauvegardé)
+	TSet<FBoardLink> HighlightedLinks;
 };
