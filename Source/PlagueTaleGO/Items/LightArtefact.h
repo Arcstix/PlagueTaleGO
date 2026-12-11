@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "BoardItem.h"
 #include "PlagueTaleGO/Board/BoardHighlightType.h"
+#include "LightArtefactFlash.h"   // FLightArtefactFlashSettings : struct en UPROPERTY, doit être connue (pas de déclaration anticipée)
 #include "LightArtefact.generated.h"
 
 /**
@@ -58,4 +59,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Item|Feedback", meta = (
 		ToolTip = "Light fade played on the lit cells once the artefact is used."))
 	FBoardHighlightFade LightFade;
+
+	// Flash photo : un spot au-dessus du joueur, tiré vers la direction choisie (demande GP, 11/12/2026)
+	UPROPERTY(EditDefaultsOnly, Category = "Item|Feedback", meta = (
+		ToolTip = "Plays a camera-flash-like spot light from the player toward the chosen direction."))
+	bool bPlayFlash = true;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Item|Feedback", meta = (EditCondition = "bPlayFlash",
+		ToolTip = "Settings of the camera flash."))
+	FLightArtefactFlashSettings Flash;
+
+private:
+	// Lance le flash depuis la case du joueur vers les cases éclairées (ou la direction choisie si aucune)
+	void PlayFlash(const FBoardItemUseContext& Context, const TArray<ABoardNode*>& AffectedNodes) const;
 };

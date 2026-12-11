@@ -141,7 +141,8 @@ absent ou **d'un autre type** est ignoré sans message (piège rencontré : vér
 | `SegmentMaskSize` | Vector | Même empreinte, hauteur 2 × `Mask Height` | *Kill Particles in Volume* (Box, tue à l'extérieur) |
 | `SegmentLength` | Float | Longueur actuelle (cm) | Optionnel : Spawn Rate proportionnel |
 | `TrailAlpha` | Float | 1, puis 1 → 0 pendant le fondu final | *Scale Color* > Scale Alpha (tous les émetteurs) |
-| `LifetimeRatio` | Float | Durée restante / `TrailLength` (1 = neuve) | Inutilisé (âge non distingué pour l'instant) |
+| `LifetimeRatio` | Float | Durée restante / `TrailLength` (1 = neuve) | Inutilisé directement (sert à calculer `DustDensity`) |
+| `DustDensity` | Float | Densité du segment : 1 pour la trace la plus proche du joueur, jusqu'à `Oldest Density` (0,3) pour la plus ancienne (11/12/2026). Calculée depuis la proximité `(RemainingLifetime - 1) / (TrailLength - 1)` (pas `LifetimeRatio`, qui ne descend qu'à 0,5 avec X = 2 : écart invisible) | *Spawn Rate* > Spawn Probability (tous les émetteurs) |
 | `DustShake` | Float | Amplitude du tremblement (cm), décroît jusqu'à 0 ; 0 au repos | *Jitter Position* > Jitter Amount (Particle Update, tous les émetteurs) |
 
 Réglages obligatoires des émetteurs :
@@ -151,6 +152,9 @@ Réglages obligatoires des émetteurs :
 - *Kill Particles in Volume* en tête de *Particle Update*, centre = position du système : c'est lui qui dévoile et
   retire les particules au rythme du segment.
 - Opacité qui monte vite (≈ 10–15 % de la vie) : sinon les particules deviennent visibles après la fin du déplacement.
+
+Hauteur (11/12/2026) : la traînée est posée **sur** les cases, à `Trail Height` au-dessus du dessus de leur mesh
+(`ABoardNode::GetSurfaceZ`, plus haute des deux cases du segment), et non plus au-dessus de leur origine (elle passait dessous).
 
 Prototype actuel : émetteurs `Ground` (polygones plats : sprites *Custom Facing Vector* (0, 0, 1), rotation
 aléatoire) et `Motes` (particules qui montent), matériau `M_BlueDustParticle` (Translucent, Unlit, Particle Color
@@ -205,4 +209,5 @@ Logs `[BlueDust]` : événements de blocage en `Log`, chaque trace posée / reti
 - Ver : quelle trace suivre s'il en détecte plusieurs ? Détruit-il la trace en passant ? Que faire si elle disparaît
   pendant la poursuite ?
 - Statue : peut-elle cesser de suivre le joueur sans être détruite (le blocage doit-il alors être levé) ?
-- Visuel : distinguer l'âge des traces (`LifetimeRatio` est déjà envoyé) ?
+- ~~Visuel : distinguer l'âge des traces~~ : fait le 11/12/2026 (demande GP), par la densité (`DustDensity`, réglages
+  `Oldest Density` / `Density Falloff` de `BP_BlueDustVisual`).

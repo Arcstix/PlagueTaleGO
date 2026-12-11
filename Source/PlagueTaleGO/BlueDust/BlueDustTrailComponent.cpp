@@ -311,6 +311,12 @@ void UBlueDustTrailComponent::NotifyTrailUpdated()
 		if (ABlueDustVisual* Visual = TraceVisuals.FindRef(Trace.Node).Get())
 		{
 			Visual->SetLifetimeRatio(TrailLength > 0 ? static_cast<float>(Trace.RemainingLifetime) / TrailLength : 0.f);
+			// Proximité au joueur : 1 = la plus récente (N-1), 0 = la plus ancienne possible (durée restante 1).
+			// Sert à la densité des particules. LifetimeRatio ne descend qu'à 1 / TrailLength (0,5 avec X = 2) :
+			// l'écart de densité était trop faible pour se voir
+			Visual->SetProximityRatio(TrailLength > 1
+				? static_cast<float>(Trace.RemainingLifetime - 1) / (TrailLength - 1)
+				: 1.f);
 		}
 	}
 

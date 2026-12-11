@@ -34,8 +34,16 @@ public:
 	const FBoardCameraPose& GetTargetPose() const { return TargetPose; }
 	const FBoardCameraPose& GetCurrentPose() const { return CurrentPose; }
 
-	// Vrai tant que la caméra n'a pas atteint sa cible
-	bool IsMoving() const { return IsActorTickEnabled(); }
+	// Vrai tant que la caméra n'a pas atteint sa cible (une secousse en cours ne compte pas)
+	bool IsMoving() const { return bPoseMoving; }
+
+	// Effet maintenu (tremblement + zoom) par-dessus la pose, sans la changer, demandé par Source
+	// (ex. une Créature pendant sa poursuite). Il dure tant qu'au moins une source le demande ;
+	// la dernière demande donne les réglages. Une source détruite ne compte plus (pointeur faible)
+	void StartImpact(UObject* Source, const FBoardCameraImpact& Impact);
+
+	// Source ne demande plus l'effet : s'il ne reste personne, retour à la normale en BlendOutTime
+	void StopImpact(UObject* Source);
 
 	// Pose de cadrage : pivot = position du rig, angle et distance de départ.
 	// Les comportements gardent le pivot et appliquent leur propre point de vue.
@@ -106,6 +114,32 @@ private:
 	void ApplyArm(const FBoardCameraPose& Pose);
 
 	bool HasReachedTarget() const;
+
+	// Avance l'effet et l'applique à la caméra (décalage relatif + FOV). Remet tout à zéro quand il est fini
+	void UpdateImpact(float DeltaTime);
+
+	// Tick utile tant que la pose bouge ou qu'un effet joue
+	void RefreshTickEnabled();
+
+	bool bPoseMoving = false;
+
+	// Effet caméra : sources qui le demandent, réglages, poids actuel (0 = rien, 1 = complet)
+	TArray<TWeakObjectPtr<UObject>> ImpactSources;
+	bool bImpactActive = false;
+	FBoardCameraImpact ActiveImpact;
+	float ImpactWeight = 0.f;
+	float ImpactDelayLeft = 0.f;
+	float ImpactTime = 0.f;
+	float ImpactSeed = 0.f;
+
+	// Zoom et amplitude appliqués : glissent vers ActiveImpact quand ses réglages changent en cours d'effet
+	float CurrentImpactZoom = 0.f;
+	float CurrentImpactShake = 0.f;
+	static constexpr float ImpactSettingsBlendSpeed = 3.f;
+
+	// FOV et position relative de la caméra hors secousse (lus au BeginPlay)
+	float BaseFieldOfView = 90.f;
+	FVector BaseCameraLocation = FVector::ZeroVector;
 
 	// Visibles dans le Details du rig en PIE, pour le débogage
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Camera|Debug")

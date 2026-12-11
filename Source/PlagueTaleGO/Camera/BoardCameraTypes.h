@@ -39,3 +39,44 @@ struct PLAGUETALEGO_API FBoardCameraPose
 
 	FRotator GetRotation() const { return FRotator(Pitch, Yaw, 0.f); }
 };
+
+/**
+ * Effet caméra maintenu : léger tremblement + zoom, joués PAR-DESSUS la pose (ABoardCameraRig::StartImpact / StopImpact).
+ * Il monte en BlendInTime, reste tant qu'il est demandé, puis revient à zéro en BlendOutTime.
+ * La pose (donc le comportement) n'est pas modifiée : seuls le décalage de la caméra et son FOV bougent.
+ */
+USTRUCT(BlueprintType)
+struct PLAGUETALEGO_API FBoardCameraImpact
+{
+	GENERATED_BODY()
+
+	// Attente avant le début de l'effet
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera", meta = (
+		ClampMin = "0", Units = "Seconds", ToolTip = "Wait before the effect starts."))
+	float Delay = 0.f;
+
+	// Montée : temps pour arriver au zoom et au tremblement complets (court = effet « coup »)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera", meta = (
+		ClampMin = "0", Units = "Seconds", ToolTip = "Time to reach the full zoom and shake. Short = punchy."))
+	float BlendInTime = 0.25f;
+
+	// Retour : temps pour revenir à la normale quand l'effet n'est plus demandé
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera", meta = (
+		ClampMin = "0", Units = "Seconds", ToolTip = "Time to go back to normal once the effect is no longer requested."))
+	float BlendOutTime = 0.6f;
+
+	// Amplitude du tremblement (décalage de la caméra, cm), gardée tant que l'effet dure
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera", meta = (
+		ClampMin = "0", Units = "Centimeters", ToolTip = "Shake amplitude (camera offset), kept while the effect lasts. 0 = no shake."))
+	float ShakeAmplitude = 3.f;
+
+	// Vitesse du tremblement (oscillations par seconde)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera", meta = (
+		ClampMin = "0.1", ToolTip = "Shake speed, in oscillations per second."))
+	float ShakeFrequency = 10.f;
+
+	// Zoom : degrés de champ de vision retirés (positif = rapprochement), gardés tant que l'effet dure
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera", meta = (
+		Units = "Degrees", ToolTip = "Zoom: field of view removed while the effect lasts (positive = zoom in). 0 = no zoom."))
+	float ZoomFOV = 4.f;
+};

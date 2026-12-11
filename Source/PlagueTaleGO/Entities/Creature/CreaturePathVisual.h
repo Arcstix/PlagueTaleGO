@@ -43,6 +43,21 @@ public:
 
 	bool IsDetectionZoneShown() const;
 
+	// Début de la poursuite : les points de détection (cubes et objets du niveau) s'éteignent jusqu'à sa mort
+	void HandleChaseStarted(const ACreaturePawn& Creature);
+
+	// --- Néon rouge du chemin prévu (piloté par ACreaturePawn::RefreshPathLinks) ---
+
+	// Néon sur le trajet de patrouille (spawn → fin), comme au lancement. Sans effet s'il est déjà affiché
+	void ShowPatrolLinks();
+
+	// Éteint tout le néon (Créature morte ou pas encore apparue)
+	void HideLinks();
+
+	// Néon sur le chemin de poursuite seulement : de la tête (Coords[0]) jusqu'au bout du chemin prévu.
+	// Remplace le néon affiché avant (patrouille ou ancien chemin)
+	void ShowChaseLinks(const TArray<FIntPoint>& Coords);
+
 protected:
 	// Cubes des cases du trajet
 	UPROPERTY(VisibleAnywhere, Category = "Creature")
@@ -87,8 +102,18 @@ private:
 	// Vrai entre une réapparition et le OnTurnFinished diffusé dans le même tour (ignoré)
 	bool bIgnoreNextTurnFinished = false;
 
-	// Ajoute un néon par lien du trajet, à partir des traits du Board
+	// Prépare le néon (mesh, matériau, réglages) et l'affiche sur le trajet de patrouille
 	void BuildPathLinks(const ACreaturePawn& Creature, const ABoard& InBoard);
+
+	// Remplace les néons par un néon par lien entre deux cases consécutives de Coords (traits du Board)
+	void SetLinkPath(const TArray<FIntPoint>& Coords);
+
+	// Néon : trajet de patrouille (spawn → Path), réglages lus au Setup, état affiché
+	TArray<FIntPoint> PatrolLinkCoords;
+	float LinkThicknessScale = 1.f;
+	float LinkZOffset = 0.f;
+	bool bLinksEnabled = false;
+	bool bShowingPatrolLinks = false;
 
 	// Clignotement : bascule la visibilité des cubes de la zone
 	void ToggleZoneBlink();

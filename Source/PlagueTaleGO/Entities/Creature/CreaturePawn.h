@@ -265,6 +265,18 @@ private:
 	// Remplace ChasePath par Nodes
 	void SetChasePath(const TArray<ABoardNode*>& Nodes);
 
+	// Néon rouge du chemin prévu : en poursuite, seulement ce qui reste à parcourir (tête → bout de ChasePath) ;
+	// sinon (patrouille, morte) le trajet de patrouille. À rappeler dès que ChasePath, Mode ou l'état de vie changent
+	void RefreshPathLinks();
+
+	// Léger tremblement + zoom de la caméra du plateau pendant toute la poursuite (réglages : ChaseCameraImpact
+	// du Data Asset) ; arrêtés dès qu'elle n'est plus en Chase. À rappeler quand Mode ou l'état de vie changent
+	void UpdateChaseCameraImpact();
+
+	// Effet caméra demandé au rig en ce moment, et s'il l'a été avec le zoom de l'aspiration
+	bool bChaseCameraImpactOn = false;
+	bool bChaseCameraDuringDetection = false;
+
 	// Début de tour en Chase (et à la détection) : dessine le chemin s'il n'y en a pas (ou s'il est coupé),
 	// sinon le garde et le prolonge jusqu'à la case actuelle du joueur
 	void UpdateChasePath();

@@ -63,7 +63,15 @@ CreatureBodyStyle       UCreatureBodyStyle (Data Asset) : tous les réglages. FC
 ## Néon du trajet (liens)
 
 `ACreaturePathVisual` (trajet visible) dessine aussi un néon rouge par-dessus les traits du plateau, sur chaque lien du trajet
-(spawn → `Path[0]` → … → fin), dans son composant `PathLinks`. Il est construit une fois au `Setup` et suit `SetPathVisible`.
+(spawn → `Path[0]` → … → fin), dans son composant `PathLinks`. Il est construit au `Setup` et suit `SetPathVisible`.
+
+Il suit le **chemin prévu** (11/12/2026, demande GP), piloté par `ACreaturePawn::RefreshPathLinks` :
+- Créature morte (Waiting / Gone) : **aucun** néon (`HideLinks`) ; il réapparaît à sa réapparition (`SetLifeState` → Active) ;
+- patrouille : trajet de patrouille complet (`ShowPatrolLinks`) ;
+- poursuite (`Mode == Chase`) : **seulement** le chemin de poursuite restant, de la tête au bout de `ChasePath`
+  (`ShowChaseLinks`, reconstruit à chaque appel). Le trajet de patrouille s'éteint, les liens déjà parcourus aussi.
+- Rappelé : début de poursuite (`FinishDetecting`), début de tour en Chase (chemin redessiné ou prolongé jusqu'au joueur),
+  chaque pas en Chase (`OnStepFinished`), `SetLifeState` (mort : néon éteint ; réapparition : trajet de patrouille).
 
 - Positions : `ABoard::GetLinkTransform` (même trait que le Board), mesh : `ABoard::GetLinkMesh`.
 - Réglages dans `DA_Entity_Creature` : `Path Link Material` (vide = pas de néon), `Path Link Thickness Scale` (1.15),
@@ -92,6 +100,21 @@ Les cubes des points de détection (`DetectionCubes` de `ACreaturePathVisual`) p
   **vrai** tour de sa vie suivante. Piège : `StartTurn` diffuse aussi `OnTurnFinished` après un `Remove`, pendant les tours
   où elle est morte et au tour où elle réapparaît (`Spawn`) : `HandleCreatureTurnFinished` ignore ces tours
   (`!IsActive()` et `bIgnoreNextTurnFinished`).
+- **Poursuite** (11/12/2026, demande GP) : au passage en Chase (`FinishDetecting`), `ACreaturePathVisual::HandleChaseStarted`
+  éteint les points (cubes et objets). `HandleCreatureTurnFinished` ne les rallume jamais en Chase. La poursuite ne finit
+  qu'à la mort : tout revient alors à l'état de base (néon de patrouille, points rallumés à la fin du premier vrai tour suivant).
+
+## Caméra pendant la poursuite
+
+Léger tremblement + zoom de la caméra du plateau pendant **toute** la poursuite (11/12/2026, demande GP), arrêtés en douceur
+dès qu'elle n'est plus en Chase (mort, destruction). `ACreaturePawn::UpdateChaseCameraImpact` (appelé au passage en Chase,
+dans `SetLifeState` et `EndPlay`) demande l'effet au rig : `ABoardCameraRig::StartImpact(this, …)` / `StopImpact(this)`.
+- Le rig l'applique **par-dessus** la pose (décalage relatif de la caméra + FOV) : le comportement caméra n'est pas touché.
+  Une demande par source : avec plusieurs Créatures, l'effet dure tant qu'au moins une poursuit.
+- Réglages : `DA_Entity_Creature` > Creature|Camera > `Chase Camera Impact` (`FBoardCameraImpact` : Delay, Blend In / Out Time,
+  Shake Amplitude / Frequency, Zoom FOV 4°). Ce zoom vaut pendant l'aspiration ; ensuite, pour le reste de la poursuite,
+  `Chase Camera Zoom After Detection` (2°). Passage déclenché par `HandleDetectionEffectFinished` (dernier effet fini) ;
+  le rig fait glisser le zoom vers la nouvelle valeur (`StartImpact` rappelé pendant l'effet = réglages mis à jour sans relance).
 
 ## Aspiration (particules de détection)
 

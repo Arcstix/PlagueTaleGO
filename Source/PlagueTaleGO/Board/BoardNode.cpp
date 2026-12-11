@@ -48,6 +48,16 @@ bool ABoardNode::IsExit() const
 	return HasBehavior(BoardTags::Node_Exit);
 }
 
+float ABoardNode::GetSurfaceZ() const
+{
+	// Bounds = boîte englobante du mesh dans le monde, tenue à jour par le moteur (échelle et position comprises)
+	if (NodeMesh && NodeMesh->GetStaticMesh())
+	{
+		return NodeMesh->Bounds.GetBox().Max.Z;
+	}
+	return GetActorLocation().Z;
+}
+
 void ABoardNode::SetNodeType(UBoardNodeType* InNodeType)
 {
 	NodeType = InNodeType;

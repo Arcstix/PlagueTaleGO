@@ -23,6 +23,8 @@ Turns/                  Déroulé de la partie : UGameFlowSubsystem (chef d'orch
 Entities/               Pions : ABoardPawn (base abstraite), Player/APlayerPawn (+ UPlayerPlacementSettings),
                         Creature/ACreaturePawn (la Créature, le Ver). Corps visible : Entities/Creature/CLAUDE.md
 Player/                 ABoardPlayerController (entrées souris → intentions). Ne pas confondre avec Entities/Player/
+Camera/                 ABoardCameraRig (bras + caméra, pose cible lissée ; effet maintenu tremblement + zoom par-dessus la pose :
+                        StartImpact / StopImpact, FBoardCameraImpact), comportements (UBoardCameraBehavior : Fixed, Hitman)
 Core/                   ABoardGameMode (fait apparaître les pions, lance la partie, HUD Class = ABoardHUD)
 Progression/            Enchaînement des niveaux : UBoardLevelFlowSubsystem (Game Instance : recommencer, suivant, menu,
                         fondu, sauvegarde), UBoardLevelSequence (ordre des niveaux), UBoardLevelSettings.
@@ -36,7 +38,8 @@ UI/                     ABoardHUD (crée les widgets, observe le GameFlow, seul 
                         UMenuSliderWidget, UMenuComboBoxWidget, UMenuButtonStyle). Documenté dans UI/CLAUDE.md
 Settings/               Paramètres du joueur : UBoardGameUserSettings (sous-classe de UGameUserSettings : volumes),
                         UI/UBoardSettingsWidget (panneau des paramètres). Documenté dans UI/CLAUDE.md
-Items/                  UBoardItem (base abstraite, vide pour l'instant)
+Items/                  UBoardItem (base), ULightArtefact (artefact de lumière ; feedback : fondu des cases + flash photo
+                        ALightArtefactFlash, réglages dans BP_LightArtefact > Item|Feedback), pickups
 ```
 
 Ajouter une dépendance de module : `PlagueTaleGO.Build.cs`, puis régénérer les fichiers projet.
@@ -176,7 +179,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 | État | Statut |
 |---|---|
 | `UStartState` | Finit immédiatement (plus tard : intro, caméra) |
-| `UPlayerMoveState` | Implémenté : attend un clic sur une case voisine, puis la fin du déplacement. Allume en néon les liens vers les cases accessibles (`Enter`), les éteint au début du déplacement et dans `Exit` (11/12/2026, prototype) |
+| `UPlayerMoveState` | Implémenté : attend un clic sur une case voisine, puis la fin du déplacement. Allume en néon les liens vers les cases accessibles (`Enter`), les éteint au début du déplacement et dans `Exit` (11/12/2026, prototype). **Désactivé pour le moment** : `BP_Board` > `Show Reachable Links` (décoché par défaut) |
 | `UItemUseState` | Stub : finit immédiatement |
 | `UEnemyTurnState` | Implémenté : lance le tour de toutes les Créatures en même temps, finit quand toutes ont fini. Défaite ensuite si `IsPlayerCaught()` (tête d'une Créature sur la case du joueur). Être détecté (joueur ou trace) ne fait pas perdre : la Créature passe en Chase jusqu'à sa mort |
 | `UVictoryState` | Terminal : log, son, niveau marqué terminé (`UBoardLevelFlowSubsystem`) ; écran de fin affiché par `ABoardHUD` (29/11/2026) |

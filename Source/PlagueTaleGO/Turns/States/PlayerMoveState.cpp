@@ -74,6 +74,12 @@ void UPlayerMoveState::ShowReachableLinks() const
 
 	Board->ClearLinkHighlights();
 
+	// Néon blanc désactivé pour le moment (BP_Board > Show Reachable Links)
+	if (!Board->ShouldShowReachableLinks())
+	{
+		return;
+	}
+
 	// Les 4 voisines orthogonales. On réutilise CanMovePawn : un lien s'allume exactement
 	// quand la case est cliquable (même règle que IsNodeSelectable), sans dupliquer la logique.
 	const FIntPoint From = PlayerNode->GetGridCoord();

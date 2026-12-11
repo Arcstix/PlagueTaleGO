@@ -6,6 +6,9 @@
 #include "PlagueTaleGO/Board/BoardNode.h"
 #include "PlagueTaleGO/Board/BoardLightReceiver.h"
 #include "PlagueTaleGO/Level/Definitions/BoardItemType.h"
+#include "PlagueTaleGO/Board/Board.h"
+#include "PlagueTaleGO/Board/BoardTypes.h"
+#include "Engine/World.h"
 
 ULightArtefact::ULightArtefact()
 {
@@ -63,7 +66,55 @@ float ULightArtefact::PlayFeedback(const FBoardItemUseContext& Context, const TA
 			Node->PlayHighlightFade(LightFade);
 		}
 	}
-	return LightFade.Duration;
+
+	if (!bPlayFlash)
+	{
+		return LightFade.Duration;
+	}
+	PlayFlash(Context, AffectedNodes);
+	// Le tour attend la fin du plus long des deux effets
+	return FMath::Max(LightFade.Duration, Flash.Duration);
+}
+
+void ULightArtefact::PlayFlash(const FBoardItemUseContext& Context, const TArray<ABoardNode*>& AffectedNodes) const
+{
+	UWorld* World = Context.OriginNode ? Context.OriginNode->GetWorld() : nullptr;
+	const ABoard* BoardActor = Context.Board ? Context.Board->GetBoard() : nullptr;
+	if (!World || !BoardActor)
+	{
+		return;
+	}
+
+	const FIntPoint OriginCoord = Context.OriginNode->GetGridCoord();
+	const FVector Ground = BoardActor->GridToWorld(OriginCoord);
+	const FVector Source = Ground + FVector(0.f, 0.f, Flash.SourceHeight);
+
+	// Visée : la dernière case éclairée (au sol), la lumière plonge donc vers les cases touchées.
+	// Aucune case touchée : une case plus loin dans la direction choisie (direction du clic).
+	const ABoardNode* LastLit = AffectedNodes.IsEmpty() ? nullptr : AffectedNodes.Last();
+	const FVector Target = LastLit
+		? LastLit->GetActorLocation()
+		: BoardActor->GridToWorld(OriginCoord + BoardDirection::ToGridOffset(Context.Direction));
+
+	const float BeamLength = FVector::Dist(Source, Target);
+	const float Reach = BeamLength + Flash.ExtraReachCells * BoardActor->CellSize;
+
+	// Cône resserré (demande GP, 11/12/2026) : un cône s'élargit avec la distance, donc la contrainte est au bout.
+	// Demi-largeur voulue à la portée = LaneWidthRatio × demi-case → demi-angle = atan(demi-largeur / portée).
+	// Ainsi la lumière reste dans la rangée de cases éclairées et ne déborde pas sur les voisines.
+	float ConeAngle = Flash.ConeAngle;
+	if (Flash.bFitConeToLane && Reach > KINDA_SMALL_NUMBER)
+	{
+		const float HalfLaneWidth = 0.5f * BoardActor->CellSize * Flash.LaneWidthRatio;
+		ConeAngle = FMath::Min(ConeAngle, FMath::RadiansToDegrees(FMath::Atan(HalfLaneWidth / Reach)));
+	}
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (ALightArtefactFlash* FlashActor = World->SpawnActor<ALightArtefactFlash>(ALightArtefactFlash::StaticClass(), Source, FRotator::ZeroRotator, Params))
+	{
+		FlashActor->Fire(Flash, Source, Target, Reach, ConeAngle);
+	}
 }
 
 void ULightArtefact::StopFeedback(const TArray<ABoardNode*>& AffectedNodes)

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "BoardEntityType.h"
+#include "PlagueTaleGO/Camera/BoardCameraTypes.h"   // FBoardCameraImpact : struct en UPROPERTY, doit être connue
 #include "CreatureEntityType.generated.h"
 
 class UStaticMesh;
@@ -233,4 +234,18 @@ class PLAGUETALEGO_API UCreatureEntityType : public UBoardEntityType
 		ClampMin = "0", Units = "Seconds",
 		ToolTip = "Blend time between shake levels (none, medium chase shake, big detection shake)."))
 	float DustShakeBlendTime = 0.3f;
+
+	// Léger tremblement + zoom de la caméra pendant toute la poursuite (arrêtés quand elle n'est plus en Chase)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (
+		ToolTip = "Light camera shake and zoom for the whole chase. They stop when the creature stops chasing (death...)."))
+	bool bChaseCameraImpact = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (EditCondition = "bChaseCameraImpact",
+		ToolTip = "Camera shake and zoom kept during the chase: blend in when the chase starts, blend out when it ends. Its Zoom FOV is used during the detection effect."))
+	FBoardCameraImpact ChaseCameraImpact;
+
+	// Zoom gardé pendant le reste de la poursuite, une fois l'aspiration finie (plus faible que celui de l'aspiration)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (EditCondition = "bChaseCameraImpact",
+		Units = "Degrees", ToolTip = "Zoom (field of view removed) kept for the rest of the chase once the detection effect is over. Keep it below the Chase Camera Impact zoom."))
+	float ChaseCameraZoomAfterDetection = 2.f;
 };

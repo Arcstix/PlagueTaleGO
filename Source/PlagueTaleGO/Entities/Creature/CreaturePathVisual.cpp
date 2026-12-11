@@ -136,9 +136,22 @@ void ACreaturePathVisual::HandleCreatureTurnFinished(ACreaturePawn* Creature)
 		bIgnoreNextTurnFinished = false;   // tour de réapparition : elle vient seulement d'apparaître
 		return;
 	}
+	// En poursuite, les points restent éteints jusqu'à sa mort (HandleChaseStarted). On reste abonné : sans effet,
+	// puisque la poursuite ne s'arrête qu'à la mort, qui remet tout à zéro
+	if (Creature->GetMode() == ECreatureMode::Chase)
+	{
+		return;
+	}
 	// Une seule fois par vie : on ne réécoute les tours qu'après une mort (HandleCreatureLifeStateChanged)
 	Creature->OnTurnFinished.RemoveDynamic(this, &ACreaturePathVisual::HandleCreatureTurnFinished);
 	SetDetectionPointsLit(*Creature, true);
+}
+
+void ACreaturePathVisual::HandleChaseStarted(const ACreaturePawn& Creature)
+{
+	// Demande GP (11/12/2026) : les points de détection ne servent plus pendant la poursuite, ils s'éteignent.
+	// Ils se rallument à la fin du premier vrai tour de sa vie suivante (même chemin qu'après une mort)
+	SetDetectionPointsLit(Creature, false);
 }
 
 void ACreaturePathVisual::HandleCreatureLifeStateChanged(ACreaturePawn* Creature, ECreatureLifeState NewState)
@@ -184,7 +197,8 @@ void ACreaturePathVisual::SetDetectionPointsLit(const ACreaturePawn& Creature, b
 	const int32 ObjectSlots = SetDetectionPointObjectsGlow(*Type, bLit ? 1.f : 0.f);
 
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s : points de détection %s (%d cube(s), %d objet(s))."),
-		*GetNameSafe(&Creature), bLit ? TEXT("allumés après son premier tour") : TEXT("éteints à sa mort"),
+		*GetNameSafe(&Creature), bLit ? TEXT("allumés après son premier tour")
+			: (Creature.IsActive() ? TEXT("éteints pendant sa poursuite") : TEXT("éteints à sa mort")),
 		DetectionCubes->GetInstanceCount(), ObjectSlots);
 }
 
@@ -249,26 +263,72 @@ void ACreaturePathVisual::BuildPathLinks(const ACreaturePawn& Creature, const AB
 	// Doit être réglé AVANT d'ajouter les instances.
 	PathLinks->SetNumCustomDataFloats(1);
 
+	LinkThicknessScale = Type->PathLinkThicknessScale;
+	LinkZOffset = Type->PathLinkZOffset;
+	bLinksEnabled = true;
+
 	// Le trajet part du spawn : spawn → Path[0] → Path[1] → …
-	TArray<FIntPoint> Coords;
+	PatrolLinkCoords.Reset();
 	if (const ABoardNode* Spawn = Creature.GetSpawnNode())
 	{
-		Coords.Add(Spawn->GetGridCoord());
+		PatrolLinkCoords.Add(Spawn->GetGridCoord());
 	}
-	Coords.Append(Creature.GetPath());
+	PatrolLinkCoords.Append(Creature.GetPath());
 
+	bShowingPatrolLinks = false;
+	// Créature pas encore apparue (ou déjà morte) au lancement : pas de néon tant qu'elle n'est pas là
+	if (Creature.IsActive())
+	{
+		ShowPatrolLinks();
+	}
+}
+
+void ACreaturePathVisual::HideLinks()
+{
+	PathLinks->ClearInstances();
+	PathLinks->MarkRenderStateDirty();
+	bShowingPatrolLinks = false;
+}
+
+void ACreaturePathVisual::ShowPatrolLinks()
+{
+	if (bShowingPatrolLinks)
+	{
+		return;   // déjà affiché : évite de reconstruire les instances à chaque appel
+	}
+	SetLinkPath(PatrolLinkCoords);
+	bShowingPatrolLinks = true;
+}
+
+void ACreaturePathVisual::ShowChaseLinks(const TArray<FIntPoint>& Coords)
+{
+	// Reconstruit à chaque fois : le chemin change pendant la poursuite (recalculé, prolongé, raccourci à chaque pas)
+	SetLinkPath(Coords);
+	bShowingPatrolLinks = false;
+}
+
+void ACreaturePathVisual::SetLinkPath(const TArray<FIntPoint>& Coords)
+{
+	const ABoard* InBoard = Board.Get();
+	if (!bLinksEnabled || !InBoard)
+	{
+		return;
+	}
+
+	// SetNumCustomDataFloats (réglé dans BuildPathLinks) est gardé par ClearInstances
+	PathLinks->ClearInstances();
 	for (int32 Index = 0; Index + 1 < Coords.Num(); ++Index)
 	{
 		FTransform Transform;
-		if (!InBoard.GetLinkTransform(Coords[Index], Coords[Index + 1], Transform))
+		if (Coords[Index] == Coords[Index + 1] || !InBoard->GetLinkTransform(Coords[Index], Coords[Index + 1], Transform))
 		{
 			continue;   // pas de trait dessiné entre ces deux cases (signalé par la validation du trajet)
 		}
 
 		// Même trait que le normal, un peu plus épais et plus haut pour le recouvrir
 		const FVector Scale = Transform.GetScale3D();
-		Transform.SetScale3D(FVector(Scale.X, Scale.Y * Type->PathLinkThicknessScale, Scale.Z * Type->PathLinkThicknessScale));
-		Transform.AddToTranslation(FVector(0.f, 0.f, Type->PathLinkZOffset));
+		Transform.SetScale3D(FVector(Scale.X, Scale.Y * LinkThicknessScale, Scale.Z * LinkThicknessScale));
+		Transform.AddToTranslation(FVector(0.f, 0.f, LinkZOffset));
 
 		const int32 Instance = PathLinks->AddInstance(Transform, /*bWorldSpace*/ true);
 		PathLinks->SetCustomDataValue(Instance, 0, 1.f, /*bMarkRenderStateDirty*/ false);

@@ -18,6 +18,8 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "GameFramework/PlayerController.h"
+#include "PlagueTaleGO/Camera/BoardCameraRig.h"
 
 ACreaturePawn::ACreaturePawn()
 {
@@ -147,8 +149,11 @@ void ACreaturePawn::SetLifeState(ECreatureLifeState NewState)
 		return;
 	}
 	LifeState = NewState;
-	// Mort : fin de la poursuite, donc fin du tremblement de la poussière (réapparition : elle repart en Patrol)
+	// Mort : fin de la poursuite, donc fin du tremblement de la poussière (réapparition : elle repart en Patrol),
+	// et le néon revient sur le trajet de patrouille
 	UpdateDustShake();
+	RefreshPathLinks();
+	UpdateChaseCameraImpact();   // mort : fin de la poursuite, la caméra revient à la normale
 	OnLifeStateChanged.Broadcast(this, LifeState);
 }
 
@@ -329,6 +334,7 @@ void ACreaturePawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	ActiveDetectionEffects = 0;
 	Mode = ECreatureMode::Patrol;
 	UpdateDustShake();
+	UpdateChaseCameraImpact();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -424,6 +430,7 @@ void ACreaturePawn::StartTurn()
 	if (Mode == ECreatureMode::Chase)
 	{
 		UpdateChasePath();
+		RefreshPathLinks();   // nouveau chemin ou chemin prolongé jusqu'au joueur : néon jusqu'au bout
 	}
 
 	bTakingTurn = true;
@@ -552,6 +559,12 @@ void ACreaturePawn::FinishDetecting()
 		Mode = ECreatureMode::Chase;
 		ChasePath.Reset();
 		UpdateChasePath();
+		RefreshPathLinks();  // le néon quitte le trajet de patrouille et suit le chemin vers le joueur
+		if (PathVisual)
+		{
+			PathVisual->HandleChaseStarted(*this);   // les points de détection s'éteignent jusqu'à sa mort
+		}
+		UpdateChaseCameraImpact();   // tremblement + zoom de la caméra pendant toute la poursuite
 		UpdateDustShake();   // reste GROS tant que l'aspiration dure, puis MOYEN pour toute la poursuite
 		return;
 	}
@@ -690,6 +703,7 @@ void ACreaturePawn::HandleDetectionEffectFinished(UNiagaraComponent* Effect)
 	if (ActiveDetectionEffects == 0)
 	{
 		UpdateDustShake();
+		UpdateChaseCameraImpact();   // fin de l'aspiration : zoom réduit pour le reste de la poursuite
 	}
 }
 
@@ -803,6 +817,7 @@ bool ACreaturePawn::OnStepFinished(ABoardNode* ReachedNode)
 		{
 			ChasePath.RemoveAt(0);
 		}
+		RefreshPathLinks();   // le lien qu'elle vient de parcourir s'éteint
 		return true;
 	}
 	if (Mode != ECreatureMode::Patrol)
@@ -849,6 +864,84 @@ void ACreaturePawn::SetChasePath(const TArray<ABoardNode*>& Nodes)
 	{
 		ChasePath.Add(Node);
 	}
+}
+
+void ACreaturePawn::UpdateChaseCameraImpact()
+{
+	// Demande GP (11/12/2026) : léger tremblement + zoom pendant TOUTE la poursuite, arrêtés dès qu'elle n'est plus
+	// en Chase (mort, destruction). Le rig gère le retour en douceur (BlendOutTime)
+	const UCreatureEntityType* Type = GetCreatureType();
+	const bool bWanted = Type && Type->bChaseCameraImpact && IsActive() && Mode == ECreatureMode::Chase
+		&& !IsActorBeingDestroyed();
+	// Zoom plus fort pendant l'aspiration, réduit ensuite pour le reste de la poursuite (demande GP, 11/12/2026)
+	const bool bDuringDetection = ActiveDetectionEffects > 0;
+	if (bWanted == bChaseCameraImpactOn && (!bWanted || bDuringDetection == bChaseCameraDuringDetection))
+	{
+		return;
+	}
+	bChaseCameraDuringDetection = bDuringDetection;
+
+	// La caméra du plateau est la cible de vue du joueur (ABoardPlayerController::SetupBoardCamera).
+	// La Créature ne fait que demander l'effet : le rig le joue par-dessus sa pose, sans gêner le comportement
+	const UWorld* World = GetWorld();
+	const APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	ABoardCameraRig* Rig = Controller ? Cast<ABoardCameraRig>(Controller->GetViewTarget()) : nullptr;
+	if (!Rig)
+	{
+		bChaseCameraImpactOn = false;
+		return;
+	}
+
+	bChaseCameraImpactOn = bWanted;
+	if (bWanted)
+	{
+		// Déjà en cours : le rig fait glisser le zoom vers la nouvelle valeur, sans relancer l'effet
+		FBoardCameraImpact Impact = Type->ChaseCameraImpact;
+		if (!bDuringDetection)
+		{
+			Impact.ZoomFOV = Type->ChaseCameraZoomAfterDetection;
+		}
+		Rig->StartImpact(this, Impact);
+	}
+	else
+	{
+		Rig->StopImpact(this);
+	}
+}
+
+void ACreaturePawn::RefreshPathLinks()
+{
+	if (!PathVisual)
+	{
+		return;
+	}
+	// Demande GP (11/12/2026) : morte, plus aucun néon ; il réapparaît (trajet de patrouille) à sa réapparition
+	if (!IsActive())
+	{
+		PathVisual->HideLinks();
+		return;
+	}
+	// En poursuite, le néon ne montre que le chemin prévu devant elle ; sinon, le trajet de patrouille
+	if (Mode != ECreatureMode::Chase)
+	{
+		PathVisual->ShowPatrolLinks();
+		return;
+	}
+
+	TArray<FIntPoint> Coords;
+	Coords.Reserve(ChasePath.Num() + 1);
+	if (const ABoardNode* Head = GetCurrentNode())
+	{
+		Coords.Add(Head->GetGridCoord());
+	}
+	for (const TObjectPtr<ABoardNode>& Node : ChasePath)
+	{
+		if (Node)
+		{
+			Coords.Add(Node->GetGridCoord());
+		}
+	}
+	PathVisual->ShowChaseLinks(Coords);
 }
 
 void ACreaturePawn::UpdateChasePath()

@@ -53,6 +53,9 @@ public:
 	// Âge de la trace (1 = neuve, vers 0 = sur le point de disparaître), envoyé au Niagara
 	void SetLifetimeRatio(float Ratio);
 
+	// Proximité au joueur (1 = trace la plus récente, 0 = la plus ancienne) : règle la densité de particules
+	void SetProximityRatio(float Ratio);
+
 	// Tremblement : l'amplitude envoyée au Niagara (cm, 0 = immobile) va vers Amplitude en BlendTime secondes
 	// (0 = tout de suite), puis y reste. Ex. gros tremblement pendant l'aspiration du Ver, moyen pendant sa poursuite
 	void SetShake(float Amplitude, float BlendTime);
@@ -83,9 +86,9 @@ protected:
 
 	// --- Réglages ---
 
-	// Hauteur de la traînée au-dessus de l'origine des cases (cm)
+	// Hauteur de la traînée au-dessus du DESSUS du mesh des cases (cm), depuis le 11/12/2026 (avant : leur origine)
 	UPROPERTY(EditDefaultsOnly, Category = "BlueDust", meta = (Units = "cm",
-		ToolTip = "Height of the trail above the cells' origin."))
+		ToolTip = "Height of the trail above the top of the cells' mesh."))
 	float TrailHeight = 5.f;
 
 	// Largeur de la zone d'apparition des particules autour du segment (cm). Déborde aussi aux extrémités : couvre les virages.
@@ -107,6 +110,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "BlueDust", meta = (ClampMin = "0.05", Units = "s",
 		ToolTip = "Duration of the final fade (after unbuilding, or when the trace is wiped at once). The actor is destroyed at the end."))
 	float FadeDuration = 0.6f;
+
+	// Densité de la trace la plus ancienne (la plus loin du joueur), en part de la densité de la plus récente.
+	// Plus on s'éloigne du joueur, moins il y a de poussière (demande GP, 11/12/2026)
+	UPROPERTY(EditDefaultsOnly, Category = "BlueDust", meta = (ClampMin = "0.0", ClampMax = "1.0",
+		ToolTip = "Particle density of the oldest trace (furthest from the player), as a share of the newest one's. The further from the player, the less dust."))
+	float OldestDensity = 0.3f;
+
+	// Forme de la baisse : 1 = régulière, plus grand = la densité chute plus vite dès qu'on quitte le joueur
+	UPROPERTY(EditDefaultsOnly, Category = "BlueDust", meta = (ClampMin = "0.1",
+		ToolTip = "Density curve: 1 = even decrease, higher = density drops faster as soon as you leave the player."))
+	float DensityFalloff = 1.f;
 
 	// --- Paramètres User du Niagara (nom sans le préfixe « User. » ; None = non envoyé) ---
 
@@ -146,6 +160,12 @@ protected:
 		ToolTip = "Niagara User parameter (Float): remaining lifetime / trail length (1 = new trace). None = not sent."))
 	FName LifetimeRatioParameter = TEXT("LifetimeRatio");
 
+	// Float : densité de particules de ce segment (1 = trace la plus proche du joueur, OldestDensity = la plus ancienne).
+	// À brancher sur Spawn Rate > Spawn Probability (ou à multiplier au Spawn Rate) dans chaque émetteur
+	UPROPERTY(EditDefaultsOnly, Category = "BlueDust|Niagara Parameters", meta = (
+		ToolTip = "Niagara User parameter (Float): particle density of this segment, 1 for the trace closest to the player, down to Oldest Density for the oldest one. Plug it into Spawn Rate > Spawn Probability (or multiply the Spawn Rate by it). None = not sent."))
+	FName DensityParameter = TEXT("DustDensity");
+
 	// Float : amplitude actuelle du tremblement (cm, 0 = immobile). À brancher sur Jitter Position > Jitter Amount
 	UPROPERTY(EditDefaultsOnly, Category = "BlueDust|Niagara Parameters", meta = (
 		ToolTip = "Niagara User parameter (Float): current shake amplitude in cm (0 = still), e.g. when the creature sucks the dust in. Plug it into Jitter Position > Jitter Amount. None = not sent."))
@@ -171,6 +191,9 @@ private:
 	// Envoie la géométrie actuelle et l'opacité au Niagara
 	void PushParameters();
 
+	// Envoie la densité de particules, tirée de la proximité au joueur (ProximityRatio)
+	void PushDensity();
+
 	TWeakObjectPtr<ABoardPawn> OwnerPawn;
 
 	// Extrémités du segment complet (monde, hauteur comprise)
@@ -189,6 +212,7 @@ private:
 	float PhaseDuration = 0.f;
 	float Alpha = 1.f;
 	float LifetimeRatio = 1.f;
+	float ProximityRatio = 1.f;
 
 	// Tremblement (indépendant de la phase) : ShakeCurrent va de ShakeFrom à ShakeTarget en ShakeBlendDuration.
 	// Le Tick ne reste actif que pendant la transition : ensuite le paramètre User garde sa dernière valeur.
