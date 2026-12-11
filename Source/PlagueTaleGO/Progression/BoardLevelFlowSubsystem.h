@@ -2,12 +2,15 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Styling/SlateBrush.h"
 #include "BoardLevelFlowSubsystem.generated.h"
 
 class APlayerController;
 class UBoardLevelSequence;
 class UBoardProgressSaveGame;
+class SWidget;
 class UWorld;
+struct FSlateColor;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnLevelTransitionStarted);
 
@@ -20,6 +23,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnLevelTransitionStarted);
  * - situer le niveau courant dans la séquence (UBoardLevelSequence, choisie dans les Project Settings) ;
  * - changer de niveau avec un fondu au noir, un seul changement à la fois ;
  * - mémoriser les niveaux terminés (UBoardProgressSaveGame).
+ * Fondu au-dessus de l'interface : le fondu de caméra (StartCameraFade) est dessiné SOUS les widgets UMG. Une image noire
+ * plein écran, ajoutée au viewport au-dessus de tout widget, recopie à chaque image l'opacité du fondu de caméra du joueur :
+ * tout fondu (changement de niveau, écrans du menu principal) recouvre aussi l'interface. Le son reste piloté par le fondu de caméra.
  */
 UCLASS()
 class PLAGUETALEGO_API UBoardLevelFlowSubsystem : public UGameInstanceSubsystem
@@ -84,7 +90,7 @@ public:
 	bool OpenLevel(int32 LevelIndex, float FadeDurationOverride = -1.f);
 
 	// Fondu depuis le noir (image et son), au début d'un niveau ou du menu
-	void FadeIn(APlayerController* PlayerController) const;
+	void FadeIn(APlayerController* PlayerController);
 
 	// Vrai si la map du menu a été ouverte par OpenMenu : OutLevelIndex = niveau quitté (INDEX_NONE si hors séquence).
 	// Lu une seule fois : un lancement direct de la map du menu repart sur l'écran titre.
@@ -117,6 +123,8 @@ private:
 	void OpenPendingLevel();
 	void SaveProgress() const;
 	void HandlePostLoadMap(UWorld* LoadedWorld);
+	void EnsureFadeOverlay();
+	FSlateColor GetFadeOverlayColor() const;
 
 	UPROPERTY()
 	TObjectPtr<UBoardLevelSequence> Sequence;
@@ -127,6 +135,10 @@ private:
 	FString PendingLevel;
 	FTimerHandle TransitionTimer;
 	bool bIsTransitioning = false;
+
+	// Widget Slate brut : contrairement aux widgets UMG, il n'est pas retiré du viewport au changement de map
+	TSharedPtr<SWidget> FadeOverlay;
+	FSlateBrush FadeOverlayBrush;
 
 	bool bMenuReturnPending = false;
 	int32 MenuReturnLevelIndex = INDEX_NONE;

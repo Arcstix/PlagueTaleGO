@@ -98,8 +98,8 @@ Affichage : UBoardSettingsWidget ─► UGameUserSettings (SetFullscreenMode, Se
 1. **`ABoardHUD` est le seul à mettre le jeu en pause et à l'en sortir** (`OpenPauseMenu` / `ClosePauseMenu` /
    `PrepareLevelExit`). Widgets et controller lui envoient des demandes.
 2. **Quitter un niveau depuis l'interface passe par `ABoardHUD::Request*`**, puis `UBoardLevelFlowSubsystem`. Quelle que soit
-   l'origine du changement, la pause et les widgets sont fermés avant le fondu par `ABoardHUD`, abonné à `OnTransitionStarted`
-   (UMG est dessiné par-dessus le fondu de caméra).
+   l'origine du changement, la pause est fermée et l'interface en jeu cachée par `ABoardHUD`, abonné à `OnTransitionStarted`
+   (plus d'entrée pendant le fondu). Visuellement, le fondu recouvre déjà toute l'interface (`Progression/CLAUDE.md` § 3).
 3. **`UBoardLevelFlowSubsystem::TransitionTo` sort de la pause** : un monde en pause ne fait plus avancer le timer du
    changement de niveau.
 4. **Un écran de menu hérite de `UMenuScreenWidget`** et ses éléments de `UMenuNavigableWidget` ; ils ne sont jamais
@@ -179,6 +179,7 @@ Les Ambient Sounds du niveau sont suspendus en pause : le réglage de la musique
 | 08/12/2026 | Apparence des widgets de menu = thème (`UI/Theme/`) : un style par type de widget, animations `HighlightAnim` / `PressAnim`, `Design Preview State` | Intégration de la DA par toute l'équipe (`UI/Theme/CLAUDE.md` § 7) |
 | 09/12/2026 | Ouverture / fermeture des écrans animées par `ShowAnim` (une animation, jouée à l'envers à la fermeture) ; la pause reprend le jeu dès le début de la fermeture | Choix de l'équipe ; même règle de nommage que `HighlightAnim` / `PressAnim`, aucun nœud dans le graph |
 | 11/12/2026 | Flèches ◀ ▶ des lignes d'option = `UMenuButtonWidget` (WBP_MenuIconButton) ; sons des flèches coupés (`ClearSounds`) | Flèches dans le thème (style, survol, animations) ; pas de double son avec ceux de la ligne |
+| 11/12/2026 | Écran de fin = `UMenuScreenWidget` (affiché par `ShowScreen`, `ShowAnim` comme les menus) | Même animation d'apparition que les autres écrans |
 
 ## 8. Pièges UE rencontrés
 
@@ -186,7 +187,8 @@ Les Ambient Sounds du niveau sont suspendus en pause : le réglage de la musique
   (corrigé dans `TransitionTo`). Tout nouveau timer déclenché depuis la pause a le même problème.
 - **Actions Enhanced Input en pause** : ignorées sauf *Trigger when Paused* coché sur l'Input Action.
 - **`PlayerTick` tourne en pause** (le controller tick même en pause) : garde-fou `IsPaused()` dans `ABoardPlayerController`.
-- **UMG au-dessus du fondu** : `StartCameraFade` est dessiné sous les widgets → fermer les widgets avant un fondu.
+- **UMG au-dessus du fondu** : `StartCameraFade` est dessiné sous les widgets → image de fondu Slate au-dessus de tout le
+  viewport, qui recopie le fondu de caméra (`UBoardLevelFlowSubsystem`). Plus besoin de cacher un widget avant un fondu.
 - **Résolution / mode d'affichage sans effet en PIE** (la fenêtre est celle de l'éditeur) : tester en *Standalone Game*.
   `ConfirmVideoMode` avant `ApplySettings`, sinon le moteur peut revenir à l'ancien mode au lancement suivant.
 - **Sound Mix et classes enfants** : la hiérarchie des Sound Classes est calculée avant le mix → `bApplyToChildren = true`

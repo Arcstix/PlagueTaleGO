@@ -258,5 +258,6 @@ void ABoardHUD::ShowLevelEnd()
 	if (LevelEndWidget)
 	{
 		LevelEndWidget->AddToViewport();
+		LevelEndWidget->ShowScreen();
 	}
 }

@@ -6,6 +6,7 @@
 #include "AudioDevice.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -13,10 +14,14 @@
 #include "Misc/PackageName.h"
 #include "TimerManager.h"
 #include "UObject/UObjectGlobals.h"
+#include "Widgets/Images/SImage.h"
 
 namespace
 {
 	constexpr const TCHAR* ProgressSlotName = TEXT("BoardProgress");
+
+	// AddToViewport place un widget UMG à ZOrder + 10 : très au-dessus pour recouvrir toute l'interface
+	constexpr int32 FadeOverlayZOrder = 10000;
 }
 
 UBoardLevelFlowSubsystem* UBoardLevelFlowSubsystem::Get(const UObject* WorldContextObject)
@@ -54,6 +59,12 @@ void UBoardLevelFlowSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 void UBoardLevelFlowSubsystem::Deinitialize()
 {
 	FCoreUObjectDelegates::PostLoadMapWithWorld.RemoveAll(this);
+	const UGameInstance* GameInstance = GetGameInstance();
+	if (UGameViewportClient* Viewport = GameInstance ? GameInstance->GetGameViewportClient() : nullptr; Viewport && FadeOverlay.IsValid())
+	{
+		Viewport->RemoveViewportWidgetContent(FadeOverlay.ToSharedRef());
+	}
+	FadeOverlay.Reset();
 	if (UWorld* World = GetCurrentWorld())
 	{
 		World->GetTimerManager().ClearTimer(TransitionTimer);
@@ -204,6 +215,7 @@ bool UBoardLevelFlowSubsystem::TransitionTo(const FString& PackageName, float Fa
 	{
 		return false;
 	}
+	EnsureFadeOverlay();
 
 	// Un monde en pause ne fait plus avancer ses timers : le changement de niveau ne partirait jamais (ex. depuis le menu pause)
 	if (World->IsPaused())
@@ -242,8 +254,9 @@ void UBoardLevelFlowSubsystem::OpenPendingLevel()
 	UGameplayStatics::OpenLevel(World, FName(*PendingLevel));
 }
 
-void UBoardLevelFlowSubsystem::FadeIn(APlayerController* PlayerController) const
+void UBoardLevelFlowSubsystem::FadeIn(APlayerController* PlayerController)
 {
+	EnsureFadeOverlay();
 	const float FadeDuration = GetDefault<UBoardLevelSettings>()->FadeDuration;
 	if (FadeDuration <= 0.f || !PlayerController || !PlayerController->PlayerCameraManager)
 	{
@@ -339,4 +352,42 @@ void UBoardLevelFlowSubsystem::DumpToLog() const
 			IsLevelCompleted(Index) ? TEXT("x") : TEXT(" "),
 			*Sequence->Levels[Index].DisplayName.ToString(), *UBoardLevelSequence::GetPackageName(Sequence->Levels[Index]));
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Fondu au-dessus de l'interface
+// ---------------------------------------------------------------------------
+void UBoardLevelFlowSubsystem::EnsureFadeOverlay()
+{
+	if (FadeOverlay.IsValid())
+	{
+		return;
+	}
+	const UGameInstance* GameInstance = GetGameInstance();
+	UGameViewportClient* Viewport = GameInstance ? GameInstance->GetGameViewportClient() : nullptr;
+	if (!Viewport)
+	{
+		return;
+	}
+	FadeOverlay = SNew(SImage)
+		.Image(&FadeOverlayBrush)
+		.ColorAndOpacity(TAttribute<FSlateColor>::Create(TAttribute<FSlateColor>::FGetter::CreateUObject(this, &UBoardLevelFlowSubsystem::GetFadeOverlayColor)))
+		.Visibility(EVisibility::HitTestInvisible);
+	Viewport->AddViewportWidgetContent(FadeOverlay.ToSharedRef(), FadeOverlayZOrder);
+}
+
+// Évaluée à chaque image par Slate
+FSlateColor UBoardLevelFlowSubsystem::GetFadeOverlayColor() const
+{
+	const UWorld* World = GetCurrentWorld();
+	const APlayerController* PlayerController = World ? World->GetFirstPlayerController() : nullptr;
+	const APlayerCameraManager* CameraManager = PlayerController ? PlayerController->PlayerCameraManager.Get() : nullptr;
+	if (CameraManager && CameraManager->bEnableFading)
+	{
+		FLinearColor Color = CameraManager->FadeColor;
+		Color.A = CameraManager->FadeAmount;
+		return FSlateColor(Color);
+	}
+	// Entre la fin du fondu et le fondu d'entrée de la map suivante (chargement, nouveau caméra manager) : rester noir
+	return FSlateColor(bIsTransitioning ? FLinearColor::Black : FLinearColor::Transparent);
 }

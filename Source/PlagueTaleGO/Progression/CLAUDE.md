@@ -72,8 +72,14 @@ Tout changement accepté (TransitionTo) ─► OnTransitionStarted ─► ABoard
   d'entrée le reprend à l'image suivante.
 - **Retour au menu** : `OpenMenu` mémorise le niveau quitté ; le menu le lit une seule fois (`ConsumeMenuReturn`) pour
   s'ouvrir sur la sélection. Une ouverture directe de la map du menu repart sur l'écran titre.
-- **Interface et fondu** : UMG est dessiné au-dessus du fondu de caméra. `ABoardHUD` écoute `OnTransitionStarted` pour fermer la
-  pause et cacher l'interface, quelle que soit l'origine du changement (bouton, relance après défaite, commande console).
+- **Interface et fondu** : le fondu de caméra (`StartCameraFade`) est dessiné SOUS les widgets UMG. Le subsystem ajoute donc au
+  viewport une image Slate plein écran, au-dessus de tout widget (ZOrder 10000), qui recopie à chaque image la couleur et
+  l'opacité du fondu de caméra du joueur, et reste noire pendant le chargement. Tout fondu (changement de niveau, écrans du
+  menu principal) recouvre ainsi l'interface sans toucher à l'opacité des widgets ; le son suit toujours le fondu de caméra.
+  Widget Slate brut et non UMG : il n'est pas retiré du viewport au changement de map. Équivalent Godot : un `CanvasLayer`
+  de layer élevé dans un autoload.
+  `ABoardHUD` écoute aussi `OnTransitionStarted` pour fermer la pause et cacher l'interface en jeu, quelle que soit l'origine
+  du changement (bouton, relance après défaite, commande console).
   `TransitionTo` sort de toute façon de la pause (sinon son timer ne se déclencherait jamais).
 - **Relance après défaite = règle de jeu** : portée par `UDefeatState` (timer du monde, donc figé en pause), pas par le HUD.
   Équivalent Godot : `await get_tree().create_timer(delay).timeout` dans l'état, pas dans la scène d'UI.
@@ -96,7 +102,7 @@ Tout changement accepté (TransitionTo) ─► OnTransitionStarted ─► ABoard
 |---|---|
 | `Content/Data/Levels/DA_LevelSequence` (Data Asset `Board Level Sequence`) | `Levels` : les maps dans l'ordre, `Display Name` en anglais |
 | Project Settings > Game > Board Levels | `Level Sequence` = `DA_LevelSequence`, `Menu Level` = `L_MainMenu`, `Fade Duration` (image et son), `Defeat Restart Delay` (avant le fondu, 0 = immédiat) |
-| `Content/UI/HUD/Level/WBP_LevelEnd` (parent `BoardLevelEndWidget`) | `RestartButton`, `MenuButton`, `NextButton` = des **`WBP_MenuButton` / `WBP_MenuIconButton`** (style, libellé et sons sur l'instance) ; texte optionnel `LevelInfoText` (Board Text conseillé) |
+| `Content/UI/HUD/Level/WBP_LevelEnd` (parent `BoardLevelEndWidget`) | `RestartButton`, `MenuButton`, `NextButton` = des **`WBP_MenuButton` / `WBP_MenuIconButton`** (style, libellé et sons sur l'instance) ; texte optionnel `LevelInfoText` (Board Text conseillé) ; animation d'apparition optionnelle `ShowAnim` (`UI/CLAUDE.md` § 3) |
 | `Content/Blueprints/UI/BP_BoardHUD` (parent `BoardHUD`) | `Level End Widget Class` = `WBP_LevelEnd`, `Level End Delay` |
 | `BP_BoardGameMode` | `HUD Class` = `BP_BoardHUD` |
 | `DefaultGame.ini` | `/Game/Data/Levels` cuit d'office (référencé seulement par les Project Settings, comme `/Game/Audio`) |
@@ -162,6 +168,8 @@ des niveaux à son ouverture : après une commande de progression, `LevelFlow.Me
 | 11/12/2026 | Défaite = relance automatique après `Defeat Restart Delay` (global, 1,5 s, toujours actif), pas d'écran de défaite ; timer dans `UDefeatState` | Modèle Hitman GO ; une règle de jeu reste hors de l'UI |
 | 11/12/2026 | Pendant le délai : bouton Pause caché (`Hidden`, la mise en page ne bouge pas), Relancer visible pour passer | Choix de l'équipe |
 | 11/12/2026 | `OnTransitionStarted` : le HUD se cache à tout changement de niveau (plus d'appel à `PrepareLevelExit` dans chaque `Request*`) | La relance auto ne passe pas par le HUD ; couvre aussi les commandes console |
+| 11/12/2026 | Fondu au-dessus de l'interface : image Slate qui recopie le fondu de caméra (`EnsureFadeOverlay`), plutôt que remplacer le fondu de caméra | L'interface (écran de fin, écrans du menu) restait visible pendant le fondu ; garde le fondu audio natif et couvre aussi les fondus du menu principal sans les modifier |
+| 11/12/2026 | Écran de fin = `UMenuScreenWidget`, affiché par `ShowScreen` | Animation d'apparition `ShowAnim` comme les autres écrans |
 
 ## 9. Pièges UE rencontrés
 
@@ -173,7 +181,8 @@ des niveaux à son ouverture : après une commande de progression, `LevelFlow.Me
 - **`OpenLevel` est différé** (chargement à la frame suivante) : la fin du changement est détectée par
   `FCoreUObjectDelegates::PostLoadMapWithWorld`, pas après l'appel.
 - **Fondu tenu** : `StartCameraFade(..., bHoldWhenFinished = true)` garde l'écran noir jusqu'au chargement ; le nouveau
-  niveau a un nouveau `PlayerCameraManager` (non fondu) → fondu d'entrée lancé dans `ABoardHUD::BeginPlay`. Un flash d'une image au chargement serait à corriger là.
+  niveau a un nouveau `PlayerCameraManager` (non fondu) → fondu d'entrée lancé dans `ABoardHUD::BeginPlay`. Entre les deux,
+  l'image de fondu reste noire tant que `bIsTransitioning` est vrai (pas de flash au chargement).
 - **Unity build et commandes console** : plusieurs `*Commands.cpp` ont des fonctions de même nom (`DumpCommand`) ; compilés
   dans le même fichier unity, un espace de noms anonyme ne suffit pas → espace de noms nommé (`LevelFlowCommands`).
 - **Cuisson** : une map ou un Data Asset référencé seulement depuis un `.ini` n'est pas forcément cuit → `/Game/Data/Levels`
