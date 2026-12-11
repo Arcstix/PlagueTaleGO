@@ -11,10 +11,6 @@
 #include "PlagueTaleGO/Level/Definitions/CreatureEntityType.h"
 #include "TimerManager.h"
 #include "PlagueTaleGO/Board/BoardNode.h"
-#include "EngineUtils.h"
-#include "Components/MeshComponent.h"
-#include "Materials/Material.h"
-#include "Materials/MaterialInstanceDynamic.h"
 
 namespace
 {
@@ -37,12 +33,6 @@ ACreaturePathVisual::ACreaturePathVisual()
 	ZoneCubes = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("ZoneCubes"));
 	ZoneCubes->SetupAttachment(RootComponent);
 
-	// Mesh choisi au Setup : le même que les traits du Board
-	PathLinks = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("PathLinks"));
-	PathLinks->SetupAttachment(RootComponent);
-	PathLinks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	PathLinks->SetCastShadow(false);
-
 	// Cube du moteur par défaut (remplaçable dans un BP enfant, sur chaque composant)
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	for (UInstancedStaticMeshComponent* Cubes : { PathCubes.Get(), DetectionCubes.Get(), ZoneCubes.Get() })
@@ -57,7 +47,7 @@ ACreaturePathVisual::ACreaturePathVisual()
 	}
 }
 
-void ACreaturePathVisual::Setup(ACreaturePawn* InCreature, const ABoard* InBoard)
+void ACreaturePathVisual::Setup(const ACreaturePawn* InCreature, const ABoard* InBoard)
 {
 	const UCreatureEntityType* Type = InCreature ? InCreature->GetCreatureType() : nullptr;
 	if (!Type || !InBoard)
@@ -85,10 +75,6 @@ void ACreaturePathVisual::Setup(ACreaturePawn* InCreature, const ABoard* InBoard
 	const float Width = InBoard->CellSize * Type->PathCubeCellFill;
 	const FVector Scale(Width / EngineCubeSize, Width / EngineCubeSize, Type->PathCubeHeight / EngineCubeSize);
 
-	// Un float par instance, lu par le matériau néon des points de détection (PerInstanceCustomData[0] = 1).
-	// Sans effet sur le matériau orange de départ s'il ne le lit pas. À régler AVANT d'ajouter les instances.
-	DetectionCubes->SetNumCustomDataFloats(1);
-
 	for (const FIntPoint& Coord : InCreature->GetPath())
 	{
 		// Le pivot du cube est en son centre : on le monte de la moitié de sa hauteur pour qu'il pose sur la case
@@ -97,190 +83,14 @@ void ACreaturePathVisual::Setup(ACreaturePawn* InCreature, const ABoard* InBoard
 
 		// Un point de détection remplace le cube gris (une seule couleur par case)
 		UInstancedStaticMeshComponent* Cubes = InCreature->IsDetectionPoint(Coord) ? DetectionCubes : PathCubes;
-		const int32 Instance = Cubes->AddInstance(Transform, /*bWorldSpace*/ true);
-		if (Cubes == DetectionCubes)
-		{
-			DetectionCubes->SetCustomDataValue(Instance, 0, 1.f, /*bMarkRenderStateDirty*/ false);
-		}
+		Cubes->AddInstance(Transform, /*bWorldSpace*/ true);
 	}
-
-	BuildPathLinks(*InCreature, *InBoard);
-
-	// Points de détection allumés à la fin du premier tour de la Créature, éteints à sa mort :
-	// les cubes (si un matériau allumé est réglé) et les objets du niveau qui portent le matériau Detection Point Glow
-	DetectionActiveMaterial = Type->DetectionPointActiveMaterial;
-	const bool bLightCubes = DetectionActiveMaterial && DetectionCubes->GetInstanceCount() > 0;
-	const bool bLightObjects = Type->DetectionPointGlowMaterial != nullptr;
-	if (bLightCubes || bLightObjects)
-	{
-		InCreature->OnTurnFinished.AddUniqueDynamic(this, &ACreaturePathVisual::HandleCreatureTurnFinished);
-		InCreature->OnLifeStateChanged.AddUniqueDynamic(this, &ACreaturePathVisual::HandleCreatureLifeStateChanged);
-	}
-	// DEBUG (néon) : à repasser en Verbose une fois la feature validée
-	UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s (%s) : %d point(s) de détection, matériau allumé = %s, matériau des objets = %s, %d néon(s) de trajet."),
-		*GetNameSafe(InCreature), *GetNameSafe(Type), DetectionCubes->GetInstanceCount(),
-		*GetNameSafe(DetectionActiveMaterial), *GetNameSafe(Type->DetectionPointGlowMaterial), PathLinks->GetInstanceCount());
-}
-
-void ACreaturePathVisual::HandleCreatureTurnFinished(ACreaturePawn* Creature)
-{
-	// OnTurnFinished est aussi diffusé quand la Créature ne joue pas vraiment (ACreaturePawn::StartTurn) :
-	// juste après une mort (Remove puis Broadcast), pendant les tours où elle est morte, et au tour où elle
-	// réapparaît (Spawn puis Broadcast). Aucun de ces tours ne compte comme son premier tour.
-	if (!Creature || !Creature->IsActive())
-	{
-		return;
-	}
-	if (bIgnoreNextTurnFinished)
-	{
-		bIgnoreNextTurnFinished = false;   // tour de réapparition : elle vient seulement d'apparaître
-		return;
-	}
-	// Une seule fois par vie : on ne réécoute les tours qu'après une mort (HandleCreatureLifeStateChanged)
-	Creature->OnTurnFinished.RemoveDynamic(this, &ACreaturePathVisual::HandleCreatureTurnFinished);
-	SetDetectionPointsLit(*Creature, true);
-}
-
-void ACreaturePathVisual::HandleCreatureLifeStateChanged(ACreaturePawn* Creature, ECreatureLifeState NewState)
-{
-	if (!Creature)
-	{
-		return;
-	}
-	// Réapparition : rien ne change à l'écran. Spawn est appelé pendant StartTurn, qui diffuse OnTurnFinished
-	// juste après : ce tour-là est ignoré, les points se rallument à la fin du premier vrai tour de la nouvelle vie.
-	if (NewState == ECreatureLifeState::Active)
-	{
-		bIgnoreNextTurnFinished = true;
-		return;
-	}
-	// Mort (Waiting = réapparaîtra, Gone = ne reviendra plus) : retour à la normale
-	SetDetectionPointsLit(*Creature, false);
-
-	// Prête pour la vie suivante (sans effet si elle ne revient pas : plus aucun tour ne sera joué)
-	Creature->OnTurnFinished.AddUniqueDynamic(this, &ACreaturePathVisual::HandleCreatureTurnFinished);
-}
-
-void ACreaturePathVisual::SetDetectionPointsLit(const ACreaturePawn& Creature, bool bLit)
-{
-	if (bDetectionPointsLit == bLit)
-	{
-		return;
-	}
-	bDetectionPointsLit = bLit;
-
-	const UCreatureEntityType* Type = Creature.GetCreatureType();
-	if (!Type)
-	{
-		return;
-	}
-
-	// Cubes : matériau allumé, ou retour au matériau de départ (Detection Cube Material)
-	if (DetectionActiveMaterial && DetectionCubes->GetInstanceCount() > 0)
-	{
-		DetectionCubes->SetMaterial(0, bLit ? DetectionActiveMaterial.Get() : Type->DetectionCubeMaterial.Get());
-	}
-
-	const int32 ObjectSlots = SetDetectionPointObjectsGlow(*Type, bLit ? 1.f : 0.f);
-
-	UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s : points de détection %s (%d cube(s), %d objet(s))."),
-		*GetNameSafe(&Creature), bLit ? TEXT("allumés après son premier tour") : TEXT("éteints à sa mort"),
-		DetectionCubes->GetInstanceCount(), ObjectSlots);
-}
-
-int32 ACreaturePathVisual::SetDetectionPointObjectsGlow(const UCreatureEntityType& Type, float Value) const
-{
-	UWorld* World = GetWorld();
-	UMaterial* GlowBase = Type.DetectionPointGlowMaterial ? Type.DetectionPointGlowMaterial->GetBaseMaterial() : nullptr;
-	if (!GlowBase || Type.DetectionPointGlowParameter.IsNone() || !World)
-	{
-		return 0;
-	}
-
-	// Parcourt tous les meshes du niveau et garde ceux dont un emplacement de matériau descend de
-	// M_DetectionPointGlow (le matériau lui-même ou n'importe quelle instance, ex. MI_DetectionPointGlow) :
-	// le LD n'a qu'à appliquer le matériau, sans tag ni réglage.
-	// Limite : le matériau ne dit pas à quelle Créature appartient un objet ; avec plusieurs Créatures,
-	// chacune allume et éteint tous les objets.
-	int32 Slots = 0;
-	TArray<UMeshComponent*> Meshes;
-	for (TActorIterator<AActor> It(World); It; ++It)
-	{
-		Meshes.Reset();
-		It->GetComponents<UMeshComponent>(Meshes);
-		for (UMeshComponent* Mesh : Meshes)
-		{
-			for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
-			{
-				UMaterialInterface* SlotMaterial = Mesh->GetMaterial(Slot);
-				if (!SlotMaterial || SlotMaterial->GetBaseMaterial() != GlowBase)
-				{
-					continue;
-				}
-
-				// Copie modifiable (Material Instance Dynamic) propre à cet objet, créée en jeu seulement et réutilisée
-				// ensuite (le moteur ne la recrée pas si l'emplacement en a déjà une) : l'asset n'est jamais modifié,
-				// et les réglages de l'instance posée (couleur, intensité…) sont gardés.
-				if (UMaterialInstanceDynamic* Dynamic = Mesh->CreateAndSetMaterialInstanceDynamic(Slot))
-				{
-					Dynamic->SetScalarParameterValue(Type.DetectionPointGlowParameter, Value);
-					++Slots;
-				}
-			}
-		}
-	}
-	return Slots;
-}
-
-void ACreaturePathVisual::BuildPathLinks(const ACreaturePawn& Creature, const ABoard& InBoard)
-{
-	const UCreatureEntityType* Type = Creature.GetCreatureType();
-	UStaticMesh* LinkMesh = InBoard.GetLinkMesh();
-	if (!Type || !Type->PathLinkMaterial || !LinkMesh)
-	{
-		UE_LOG(LogPlagueTaleGO, Verbose, TEXT("[Creature] %s : pas de néon sur le trajet (Path Link Material vide ou pas de mesh de trait)."),
-			*GetNameSafe(&Creature));
-		return;
-	}
-
-	PathLinks->SetStaticMesh(LinkMesh);
-	PathLinks->SetMaterial(0, Type->PathLinkMaterial);
-	// Un float par instance, lu par le matériau néon (PerInstanceCustomData) : 1 = allumé.
-	// Doit être réglé AVANT d'ajouter les instances.
-	PathLinks->SetNumCustomDataFloats(1);
-
-	// Le trajet part du spawn : spawn → Path[0] → Path[1] → …
-	TArray<FIntPoint> Coords;
-	if (const ABoardNode* Spawn = Creature.GetSpawnNode())
-	{
-		Coords.Add(Spawn->GetGridCoord());
-	}
-	Coords.Append(Creature.GetPath());
-
-	for (int32 Index = 0; Index + 1 < Coords.Num(); ++Index)
-	{
-		FTransform Transform;
-		if (!InBoard.GetLinkTransform(Coords[Index], Coords[Index + 1], Transform))
-		{
-			continue;   // pas de trait dessiné entre ces deux cases (signalé par la validation du trajet)
-		}
-
-		// Même trait que le normal, un peu plus épais et plus haut pour le recouvrir
-		const FVector Scale = Transform.GetScale3D();
-		Transform.SetScale3D(FVector(Scale.X, Scale.Y * Type->PathLinkThicknessScale, Scale.Z * Type->PathLinkThicknessScale));
-		Transform.AddToTranslation(FVector(0.f, 0.f, Type->PathLinkZOffset));
-
-		const int32 Instance = PathLinks->AddInstance(Transform, /*bWorldSpace*/ true);
-		PathLinks->SetCustomDataValue(Instance, 0, 1.f, /*bMarkRenderStateDirty*/ false);
-	}
-	PathLinks->MarkRenderStateDirty();
 }
 
 void ACreaturePathVisual::SetPathVisible(bool bVisible)
 {
 	PathCubes->SetVisibility(bVisible);
 	DetectionCubes->SetVisibility(bVisible);
-	PathLinks->SetVisibility(bVisible);
 }
 
 void ACreaturePathVisual::ShowDetectionZone(const TArray<ABoardNode*>& Nodes)

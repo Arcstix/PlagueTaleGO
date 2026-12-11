@@ -11,9 +11,7 @@ Audio/                  Sons : UBoardAudioSubsystem (seul lecteur), UBoardAudioL
                         Documenté dans Audio/CLAUDE.md (avec le registre des événements sonores)
 BlueDust/               Poussière bleue : UBlueDustTrailComponent (traces du joueur, API pour les ennemis),
                         ABlueDustVisual (segment Niagara). Documenté dans BlueDust/CLAUDE.md
-Board/                  Plateau : ABoard (grille, porte le layout, traits des liens ; surbrillance néon dans un calque séparé
-                        LinkHighlightMeshes, matériau LinkHighlightMaterial forcé par le code : SetLinkHighlighted /
-                        ClearLinkHighlights), ABoardNode (case générée),
+Board/                  Plateau : ABoard (grille, porte le layout, traits des liens), ABoardNode (case générée),
                         UBoardSubsystem (graphe, occupation, validation des déplacements, FindPath),
                         BoardTypes.h (FBoardLink, EBoardDirection), BoardTags.h (Gameplay Tags Board.Node.*)
 Level/                  Données du Level Editor : FBoardLayout, définitions (Data Assets), réglages, validation.
@@ -176,7 +174,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 | État | Statut |
 |---|---|
 | `UStartState` | Finit immédiatement (plus tard : intro, caméra) |
-| `UPlayerMoveState` | Implémenté : attend un clic sur une case voisine, puis la fin du déplacement. Allume en néon les liens vers les cases accessibles (`Enter`), les éteint au début du déplacement et dans `Exit` (11/12/2026, prototype) |
+| `UPlayerMoveState` | Implémenté : attend un clic sur une case voisine, puis la fin du déplacement |
 | `UItemUseState` | Stub : finit immédiatement |
 | `UEnemyTurnState` | Implémenté : lance le tour de toutes les Créatures en même temps, finit quand toutes ont fini. Défaite ensuite si `IsPlayerCaught()` (tête d'une Créature sur la case du joueur). Être détecté (joueur ou trace) ne fait pas perdre : la Créature passe en Chase jusqu'à sa mort |
 | `UVictoryState` | Terminal : log, son, niveau marqué terminé (`UBoardLevelFlowSubsystem`) ; écran de fin affiché par `ABoardHUD` (29/11/2026) |

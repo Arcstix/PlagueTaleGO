@@ -45,8 +45,6 @@ Source/PlagueTaleGO/        Code C++ du jeu (voir son CLAUDE.md)
 Source/PlagueTaleGOEditor/  Code C++ de l'éditeur : Level Editor (voir son CLAUDE.md). Jamais compilé dans le jeu
 Content/                    Assets .uasset / .umap (binaires, Git LFS)
 Config/                     Default*.ini : GameMode par défaut, map de démarrage, inputs
-Scripts/Python/             Scripts Python lancés DANS l'éditeur (Tools > Execute Python Script), ex. génération d'assets
-                            (plugins PythonScriptPlugin + EditorScriptingUtilities, éditeur uniquement)
 PlagueTaleGO.uproject
 ```
 

@@ -1,7 +1,7 @@
 # Entities/Creature — La Créature (le Ver)
 
 > Lire d'abord `/CLAUDE.md` et `/Source/PlagueTaleGO/CLAUDE.md`.
-> Pour l'instant, ce fichier ne couvre que le **corps visible** (07/12/2026), le **néon du trajet** et les **points de détection allumés** (11/12/2026). Le reste de la Créature (trajet, détection, poursuite, réapparition) est à documenter ici par sa feature.
+> Pour l'instant, ce fichier ne couvre que le **corps visible** (07/12/2026). Le reste de la Créature (trajet, détection, poursuite, réapparition) est à documenter ici par sa feature.
 
 ## Corps visible
 
@@ -59,39 +59,6 @@ CreatureBodyStyle       UCreatureBodyStyle (Data Asset) : tous les réglages. FC
 - Ancien visuel du corps (ISM `BodySegments`, un mesh par case, réglages `Body Segment *` de `DA_Entity_Creature`) supprimé le 07/12/2026 : remplacé par ce système.
 - Ombre : les Virtual Shadow Maps gardent en cache l'ombre des objets immobiles, et un changement de matériau ne l'invalide pas. Pendant la désagrégation seulement, les piques et la tête passent en `Shadow Cache Invalidation Behavior = Always` pour que l'ombre suive le dissolve, puis reviennent en `Auto`.
 - Dissolve : la valeur du bruit doit rester entre 0 et 1 (Noise : Levels 1, Turbulence décoché, Output 0–1, puis Saturate). Sinon, une partie du mesh reste entière et disparaît d'un coup à la fin.
-
-## Néon du trajet (liens)
-
-`ACreaturePathVisual` (trajet visible) dessine aussi un néon rouge par-dessus les traits du plateau, sur chaque lien du trajet
-(spawn → `Path[0]` → … → fin), dans son composant `PathLinks`. Il est construit une fois au `Setup` et suit `SetPathVisible`.
-
-- Positions : `ABoard::GetLinkTransform` (même trait que le Board), mesh : `ABoard::GetLinkMesh`.
-- Réglages dans `DA_Entity_Creature` : `Path Link Material` (vide = pas de néon), `Path Link Thickness Scale` (1.15),
-  `Path Link Z Offset` (0.25 cm). Gardés **sous** le néon blanc du joueur (1.3 / 0.5 cm) pour que celui-ci reste visible au-dessus.
-- Matériau : `MI_LinkNeonCreature`, enfant de `MI_LinkNeon` qui ne surcharge que `NeonColor` (rouge) : les autres réglages sont hérités.
-  Généré et assigné par `Scripts/Python/create_creature_link_neon_material.py`. Le code met `PerInstanceCustomData[0] = 1`.
-
-## Points de détection allumés
-
-Les cubes des points de détection (`DetectionCubes` de `ACreaturePathVisual`) passent du matériau orange au rouge lumineux
-à la fin du **premier tour** de la Créature, et le restent toute la partie (11/12/2026, prototype, demande GP).
-- `Setup` s'abonne à `ACreaturePawn::OnTurnFinished` ; `HandleCreatureTurnFinished` change le matériau puis se désabonne.
-- Réglage : `DA_Entity_Creature > Detection Point Active Material` (vide = ils restent orange).
-- Matériau : `MI_DetectionPointNeon`, enfant de `MI_LinkNeon` (rouge, `GlowIntensity` 4), généré et assigné par
-  `Scripts/Python/create_detection_point_neon_material.py`. Le code met `PerInstanceCustomData[0] = 1` sur ces cubes.
-- **Objets du niveau** (depuis le 10/12/2026, les cubes n'ont plus de matériau : les points de détection sont marqués par
-  des objets posés à la main, ex. les Boolean autour des cases dans L_09) : le LD leur applique `MI_DetectionPointGlow`
-  (ou une autre instance de `M_DetectionPointGlow`). Au même moment, `LightDetectionPointObjects` parcourt les meshes du niveau,
-  garde les emplacements dont le matériau descend de `DA_Entity_Creature > Detection Point Glow Material`, leur crée une copie
-  dynamique (MID) et met `DetectionActive` à 1 (Base Color → rouge, Emissive rouge qui pulse). Aucun tag, l'asset n'est pas modifié.
-  Matériau généré et assigné par `Scripts/Python/create_detection_point_glow_material.py`, qui copie aussi `NeonColor` et
-  `GlowIntensity` de `MI_LinkNeonCreature` dans `GlowColor` / `GlowIntensity` (même rouge que le trajet ; relancer le script après une retouche du néon).
-  Limite : le matériau ne dit pas à quelle Créature appartient un objet ; avec plusieurs Créatures, chacune les allume et les éteint tous.
-- **Mort** (11/12/2026) : quand la Créature quitte l'état Active (`OnLifeStateChanged` → Waiting ou Gone), `SetDetectionPointsLit(false)`
-  remet les cubes sur `Detection Cube Material` et `DetectionActive` à 0 sur les objets. Elle se rallume à la fin du premier
-  **vrai** tour de sa vie suivante. Piège : `StartTurn` diffuse aussi `OnTurnFinished` après un `Remove`, pendant les tours
-  où elle est morte et au tour où elle réapparaît (`Spawn`) : `HandleCreatureTurnFinished` ignore ces tours
-  (`!IsActive()` et `bIgnoreNextTurnFinished`).
 
 ### Pistes (non faites)
 

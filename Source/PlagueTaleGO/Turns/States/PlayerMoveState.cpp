@@ -7,7 +7,6 @@
 
 #include "PlagueTaleGO/PlagueTaleGO.h"
 #include "PlagueTaleGO/Entities/Player/APlayerPawn.h"
-#include "PlagueTaleGO/Board/Board.h"
 #include "PlagueTaleGO/Board/BoardNode.h"
 #include "PlagueTaleGO/Board/BoardSubsystem.h"
 #include "PlagueTaleGO/Turns/GameFlowSubsystem.h"
@@ -18,15 +17,10 @@ void UPlayerMoveState::Enter()
 	{
 		Player->OnMoveFinished.AddDynamic(this, &UPlayerMoveState::HandleMoveFinished);
 	}
-
-	// Feedback : montre au joueur vers quelles cases il peut aller ce tour-ci
-	ShowReachableLinks();
 }
 
 void UPlayerMoveState::Exit()
 {
-	HideReachableLinks();
-
 	// Toujours se désabonner : l'ancien état ne doit plus recevoir d'événements
 	if (APlayerPawn* Player = GetOwner()->GetPlayerPawn())
 	{
@@ -57,50 +51,7 @@ bool UPlayerMoveState::HandleIntent(const FPlayerIntent& Intent)
 	}
 
 	bMoveInProgress = true;   // on attend la fin de l'animation
-	HideReachableLinks();     // le choix est fait : on éteint les liens pendant le déplacement
 	return true;
-}
-
-void UPlayerMoveState::ShowReachableLinks() const
-{
-	UBoardSubsystem* BoardSubsystem = GetOwner()->GetBoard();
-	APlayerPawn* Player = GetOwner()->GetPlayerPawn();
-	ABoard* Board = BoardSubsystem ? BoardSubsystem->GetBoard() : nullptr;
-	const ABoardNode* PlayerNode = Player ? Player->GetCurrentNode() : nullptr;
-	if (!Board || !PlayerNode)
-	{
-		return;
-	}
-
-	Board->ClearLinkHighlights();
-
-	// Les 4 voisines orthogonales. On réutilise CanMovePawn : un lien s'allume exactement
-	// quand la case est cliquable (même règle que IsNodeSelectable), sans dupliquer la logique.
-	const FIntPoint From = PlayerNode->GetGridCoord();
-	int32 LitCount = 0;
-	for (uint8 Index = 0; Index < 4; ++Index)
-	{
-		const FIntPoint To = From + BoardDirection::ToGridOffset(static_cast<EBoardDirection>(Index));
-		ABoardNode* Neighbor = BoardSubsystem->GetNodeAt(To);
-		if (Neighbor && BoardSubsystem->CanMovePawn(Player, Neighbor) == EMoveResult::Accepted)
-		{
-			Board->SetLinkHighlighted(From, To, true);
-			++LitCount;
-		}
-	}
-
-	// DEBUG (feedback liens néon) : à repasser en Verbose une fois la feature validée
-	UE_LOG(LogPlagueTaleGO, Log, TEXT("[PlayerMove] %d lien(s) accessible(s) allumé(s) depuis (%d, %d)"),
-		LitCount, From.X, From.Y);
-}
-
-void UPlayerMoveState::HideReachableLinks() const
-{
-	UBoardSubsystem* BoardSubsystem = GetOwner()->GetBoard();
-	if (ABoard* Board = BoardSubsystem ? BoardSubsystem->GetBoard() : nullptr)
-	{
-		Board->ClearLinkHighlights();
-	}
 }
 
 bool UPlayerMoveState::IsNodeSelectable(ABoardNode* Node) const

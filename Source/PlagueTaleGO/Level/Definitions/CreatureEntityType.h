@@ -112,26 +112,6 @@ class PLAGUETALEGO_API UCreatureEntityType : public UBoardEntityType
 		ToolTip = "Material of the detection point cubes (translucent orange). Replaces the path cube on those cells."))
 	TObjectPtr<UMaterialInterface> DetectionCubeMaterial;
 
-	// Matériau des cubes des points de détection à partir de la fin du premier tour de la Créature (rouge lumineux).
-	// Vide = ils gardent Detection Cube Material. Le code met PerInstanceCustomData[0] = 1 sur ces cubes.
-	// Par défaut : MI_DetectionPointNeon (enfant de MI_LinkNeon).
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
-		ToolTip = "Material of the detection point cubes once the creature has finished its first turn (glowing red). Empty = they keep Detection Cube Material. PerInstanceCustomData[0] is set to 1."))
-	TObjectPtr<UMaterialInterface> DetectionPointActiveMaterial;
-
-	// Matériau posé à la main dans le niveau sur les objets autour des points de détection (ex. les Boolean de L_09).
-	// À la fin du premier tour de la Créature, tout objet dont un matériau descend de celui-ci (le matériau lui-même
-	// ou une de ses instances) reçoit DetectionPointGlowParameter = 1 : il s'allume en rouge. Vide = rien n'est touché.
-	// Par défaut : M_DetectionPointGlow (Scripts/Python/create_detection_point_glow_material.py).
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
-		ToolTip = "Material applied by hand on the level objects around the detection points (M_DetectionPointGlow). When the creature has finished its first turn, every object using this material or one of its instances gets the Detection Point Glow Parameter set to 1 and lights up. Empty = nothing is changed."))
-	TObjectPtr<UMaterialInterface> DetectionPointGlowMaterial;
-
-	// Nom du paramètre scalaire qui allume ce matériau (M_DetectionPointGlow : « DetectionActive », 0 = éteint, 1 = allumé)
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
-		ToolTip = "Scalar parameter of the Detection Point Glow Material that turns it on (0 = off, 1 = on). M_DetectionPointGlow: DetectionActive."))
-	FName DetectionPointGlowParameter = TEXT("DetectionActive");
-
 	// Hauteur des cubes (cm)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
 		ClampMin = "1", Units = "Centimeters", ToolTip = "Height of the path and detection cubes."))
@@ -142,23 +122,6 @@ class PLAGUETALEGO_API UCreatureEntityType : public UBoardEntityType
 		ClampMin = "0.1", ClampMax = "1",
 		ToolTip = "Share of the cell covered by a cube. 1 = the whole cell (neighboring cubes touch)."))
 	float PathCubeCellFill = 1.f;
-
-	// Matériau du néon dessiné par-dessus les liens du trajet (spawn → fin). Vide = pas de néon.
-	// Contrat : lit PerInstanceCustomData[0] (le code y met 1), « Used with Instanced Static Meshes » coché.
-	// Par défaut : MI_LinkNeonCreature (enfant de MI_LinkNeon, seule la couleur change).
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
-		ToolTip = "Neon material drawn over the board links along the path (spawn to end). Empty = no neon. Must read PerInstanceCustomData[0] (set to 1 by code)."))
-	TObjectPtr<UMaterialInterface> PathLinkMaterial;
-
-	// Épaisseur du néon par rapport au trait normal. Plus fin que le néon du joueur (1.3) pour que le blanc reste au-dessus.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
-		ClampMin = "1.0", ToolTip = "Thickness of the path neon relative to the normal link. Keep it below the player neon (1.3) so the player highlight stays on top."))
-	float PathLinkThicknessScale = 1.15f;
-
-	// Hauteur du néon au-dessus du trait normal (cm), sous le néon du joueur (0.5 cm)
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
-		ClampMin = "0", Units = "Centimeters", ToolTip = "Height of the path neon above the normal link. Keep it below the player neon (0.5 cm)."))
-	float PathLinkZOffset = 0.25f;
 
 	// Matériau des cubes de la zone de détection (rouge transparent)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
