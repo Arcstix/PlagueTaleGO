@@ -15,6 +15,8 @@
 #include "PlagueTaleGO/Turns/GameFlowSubsystem.h"
 #include "PlagueTaleGO/BlueDust/BlueDustTrailComponent.h"
 #include "DrawDebugHelpers.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -22,6 +24,20 @@
 ACreaturePawn::ACreaturePawn()
 {
 	BodyVisual = CreateDefaultSubobject<UCreatureBodyComponent>(TEXT("BodyVisual"));
+
+	// Tête animée, enfant de la racine : purement visuelle, sans collision (le clic doit atteindre les cases)
+	HeadSkeletalMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("HeadSkeletalMesh"));
+	HeadSkeletalMesh->SetupAttachment(RootComponent);
+	HeadSkeletalMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
+UMeshComponent* ACreaturePawn::GetHeadMesh() const
+{
+	if (HeadSkeletalMesh && HeadSkeletalMesh->GetSkeletalMeshAsset())
+	{
+		return HeadSkeletalMesh;
+	}
+	return Mesh;   // ancien fonctionnement : la tête est le Static Mesh de la racine
 }
 
 bool ACreaturePawn::CanEnterCellOf(const ABoardPawn* Occupant) const
@@ -46,6 +62,7 @@ void ACreaturePawn::Spawn()
 	// Repart du début du trajet, sans détection ni poursuite en cours
 	PathIndex = 0;
 	Mode = ECreatureMode::Patrol;
+	SyncAnimStateWithMode();
 	DetectionTurnsLeft = 0;
 	DetectionCenter = nullptr;
 	ChaseTarget = nullptr;
@@ -148,6 +165,41 @@ void ACreaturePawn::SetLifeState(ECreatureLifeState NewState)
 	}
 	LifeState = NewState;
 	OnLifeStateChanged.Broadcast(this, LifeState);
+}
+
+void ACreaturePawn::SetAnimState(ECreatureAnimState NewState)
+{
+	if (AnimState == NewState)
+	{
+		return;
+	}
+	AnimState = NewState;
+	OnAnimStateChanged.Broadcast(this, AnimState);
+}
+
+void ACreaturePawn::NotifyDetectionAnimationFinished()
+{
+	// Seulement depuis l'état Detection : un appel en retard (déjà repassée en Chase, retirée…) ne change rien
+	if (AnimState == ECreatureAnimState::Detection && IsActive())
+	{
+		SyncAnimStateWithMode();   // Chase si quelque chose a été trouvé, sinon Patrol
+	}
+}
+
+void ACreaturePawn::SyncAnimStateWithMode()
+{
+	switch (Mode)
+	{
+	case ECreatureMode::Patrol:
+		SetAnimState(ECreatureAnimState::Patrol);
+		break;
+	case ECreatureMode::Detecting:
+		SetAnimState(ECreatureAnimState::DetectionPreparation);
+		break;
+	case ECreatureMode::Chase:
+		SetAnimState(ECreatureAnimState::Chase);
+		break;
+	}
 }
 
 void ACreaturePawn::NeutralizeSpawn()
@@ -387,6 +439,10 @@ void ACreaturePawn::StartTurn()
 		return;
 	}
 
+	// Filet de sécurité : si l'Anim Blueprint n'a pas signalé la fin de l'animation de détection,
+	// l'animation suit de nouveau le mode (Chase ou Patrol)
+	SyncAnimStateWithMode();
+
 	// En détection : elle ne bouge pas, son délai avance, puis elle détecte
 	if (Mode == ECreatureMode::Detecting)
 	{
@@ -516,6 +572,7 @@ void ACreaturePawn::StartDetecting(ABoardNode* Center)
 	const UCreatureEntityType* Type = GetCreatureType();
 
 	Mode = ECreatureMode::Detecting;
+	SyncAnimStateWithMode();   // Detection Preparation
 	DetectionCenter = Center;
 	DetectionTurnsLeft = Type ? Type->DetectionDelay : 0;
 
@@ -535,6 +592,10 @@ void ACreaturePawn::StartDetecting(ABoardNode* Center)
 
 void ACreaturePawn::FinishDetecting()
 {
+	// Animation de détection, quel que soit le résultat. À sa fin, NotifyDetectionAnimationFinished passe
+	// l'animation à Chase ou à Patrol selon le mode décidé ci-dessous (filet de sécurité : son tour suivant)
+	SetAnimState(ECreatureAnimState::Detection);
+
 	if (Detect(DetectionCenter))
 	{
 		// Joueur ou trace de poussière bleue, même conséquence (pas de one-shot) : elle sait maintenant
@@ -544,6 +605,14 @@ void ACreaturePawn::FinishDetecting()
 		Mode = ECreatureMode::Chase;
 		ChasePath.Reset();
 		UpdateChasePath();
+		return;
+	}
+
+	// Rien trouvé au bout de son trajet : plus rien à faire, elle disparaît tout de suite
+	// (sans attendre le tour suivant comme une fin de trajet sans détection)
+	if (PathIndex >= Path.Num())
+	{
+		Remove(ECreatureRemovalReason::EndOfPath);
 		return;
 	}
 

@@ -94,9 +94,7 @@ void ABoardHUD::OpenPauseMenu()
 
 	bPauseMenuOpen = true;
 	SetGameHUDVisible(false);
-	PauseMenuWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-	PauseMenuWidget->OnScreenShown();
-	PauseMenuWidget->NotifyShown();
+	PauseMenuWidget->ShowScreen();
 	if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
 	{
 		Audio->PlaySound2D(AudioTags::Menu_PauseOpen);
@@ -111,7 +109,8 @@ void ABoardHUD::ClosePauseMenu()
 		return;
 	}
 	bPauseMenuOpen = false;
-	PauseMenuWidget->SetVisibility(ESlateVisibility::Collapsed);
+	// Le jeu reprend dès le début de l'animation de fermeture (ShowAnim à l'envers)
+	PauseMenuWidget->HideScreen();
 	SetGamePaused(false);
 	SetGameHUDVisible(true);
 	if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
@@ -199,7 +198,7 @@ void ABoardHUD::PrepareLevelExit()
 	if (bPauseMenuOpen)
 	{
 		bPauseMenuOpen = false;
-		PauseMenuWidget->SetVisibility(ESlateVisibility::Collapsed);
+		PauseMenuWidget->HideScreen(true);
 		SetGamePaused(false);
 	}
 	SetGameHUDVisible(false);

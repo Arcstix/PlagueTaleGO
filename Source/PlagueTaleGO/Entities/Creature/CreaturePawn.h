@@ -14,9 +14,12 @@ class ABoardNode;
 class ACreaturePathVisual;
 class UBlueDustTrailComponent;
 class UCreatureBodyComponent;
+class USkeletalMeshComponent;
+class UMeshComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCreatureLifeStateChanged, ACreaturePawn*, Creature, ECreatureLifeState, NewState);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCreatureTurnFinished, ACreaturePawn*, Creature);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCreatureAnimStateChanged, ACreaturePawn*, Creature, ECreatureAnimState, NewState);
 
 /**
  * La Créature (appelée « Worm » ou « Ver » dans les anciens documents).
@@ -59,6 +62,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Creature")
 	ECreatureMode GetMode() const { return Mode; }
 
+	// État d'animation de la tête (Patrol, Detection Preparation, Detection, Chase), pour l'Anim Blueprint
+	UFUNCTION(BlueprintPure, Category = "Creature|Animation")
+	ECreatureAnimState GetAnimState() const { return AnimState; }
+
+	// Diffusé à chaque changement d'état d'animation (ex. lancer un montage au début de la détection)
+	UPROPERTY(BlueprintAssignable, Category = "Creature|Animation")
+	FOnCreatureAnimStateChanged OnAnimStateChanged;
+
+	// Appelé par UCreatureAnimInstance à la fin de l'animation de détection :
+	// l'état d'animation passe à Chase si la détection a trouvé le joueur ou de la poussière, sinon à Patrol.
+	// Purement visuel : la règle (Chase ou Patrol) est déjà décidée. Sans appel, le passage se fait à son tour suivant.
+	UFUNCTION(BlueprintCallable, Category = "Creature|Animation")
+	void NotifyDetectionAnimationFinished();
+
 	// Son point de spawn a été éclairé : elle meurt tout de suite si elle est sur le plateau,
 	// et ne réapparaîtra plus jamais
 	void NeutralizeSpawn();
@@ -99,6 +116,10 @@ public:
 	ABoardNode* GetSpawnNode() const { return SpawnNode; }
 
 	void SetPathVisual(ACreaturePathVisual* InPathVisual) { PathVisual = InPathVisual; }
+
+	// Le mesh qui fait la tête : le Skeletal Mesh s'il a un asset, sinon le Static Mesh de la racine
+	UFUNCTION(BlueprintPure, Category = "Creature")
+	UMeshComponent* GetHeadMesh() const;
 	ACreaturePathVisual* GetPathVisual() const { return PathVisual; }
 
 	// --- Corps : cases quittées, bloquées jusqu'au retrait de la Créature ---
@@ -170,6 +191,11 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Creature")
 	TObjectPtr<UCreatureBodyComponent> BodyVisual;
 
+	// Tête animée : Skeletal Mesh (et son Anim Blueprint) réglés dans le BP. Attachée à la racine (Mesh),
+	// elle suit donc les déplacements et l'orientation de la Créature. Vide = la tête reste le Static Mesh de la racine.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Creature")
+	TObjectPtr<USkeletalMeshComponent> HeadSkeletalMesh;
+
 	// Cases du corps, de la plus ancienne à la plus récente
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
 	TArray<TObjectPtr<ABoardNode>> BodyNodes;
@@ -179,6 +205,15 @@ protected:
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
 	ECreatureMode Mode = ECreatureMode::Patrol;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature|Animation")
+	ECreatureAnimState AnimState = ECreatureAnimState::Patrol;
+
+	// Change l'état d'animation et diffuse OnAnimStateChanged s'il a changé
+	void SetAnimState(ECreatureAnimState NewState);
+
+	// Remet l'état d'animation en accord avec le mode (Patrol, Detecting → Detection Preparation, Chase)
+	void SyncAnimStateWithMode();
 	
 	// Tours ennemis à attendre avant de réapparaître (état Waiting)
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")

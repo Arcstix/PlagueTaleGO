@@ -11,7 +11,9 @@ Audio/                  Sons : UBoardAudioSubsystem (seul lecteur), UBoardAudioL
                         Documenté dans Audio/CLAUDE.md (avec le registre des événements sonores)
 BlueDust/               Poussière bleue : UBlueDustTrailComponent (traces du joueur, API pour les ennemis),
                         ABlueDustVisual (segment Niagara). Documenté dans BlueDust/CLAUDE.md
-Board/                  Plateau : ABoard (grille, porte le layout, traits des liens), ABoardNode (case générée),
+Board/                  Plateau : ABoard (grille, porte le layout, traits des liens ; surbrillance néon dans un calque séparé
+                        LinkHighlightMeshes, matériau LinkHighlightMaterial forcé par le code : SetLinkHighlighted /
+                        ClearLinkHighlights), ABoardNode (case générée),
                         UBoardSubsystem (graphe, occupation, validation des déplacements, FindPath),
                         BoardTypes.h (FBoardLink, EBoardDirection), BoardTags.h (Gameplay Tags Board.Node.*)
 Level/                  Données du Level Editor : FBoardLayout, définitions (Data Assets), réglages, validation.
@@ -31,7 +33,9 @@ MainMenu/               Menu principal (map L_MainMenu) : AMainMenuGameMode, UMa
 UI/                     ABoardHUD (crée les widgets, observe le GameFlow, seul à gérer la pause), interface en jeu (UBoardGameHUDWidget),
                         menu pause (UBoardPauseMenuWidget), écran de fin (UBoardLevelEndWidget, Progression/CLAUDE.md),
                         widgets génériques des menus (UMenuScreenWidget, UMenuNavigableWidget, UMenuButtonWidget, UMenuOptionWidget,
-                        UMenuSliderWidget, UMenuComboBoxWidget, UMenuButtonStyle). Documenté dans UI/CLAUDE.md
+                        UMenuSliderWidget, UMenuComboBoxWidget). Documenté dans UI/CLAUDE.md
+                        Theme/ : thème de l'interface (tokens UBoardUIThemeSettings, styles UBoardUIStyle et sous-classes, UBoardTextBlock,
+                        UBoardPanel). Documenté dans UI/Theme/CLAUDE.md
 Settings/               Paramètres du joueur : UBoardGameUserSettings (sous-classe de UGameUserSettings : volumes),
                         UI/UBoardSettingsWidget (panneau des paramètres). Documenté dans UI/CLAUDE.md
 Items/                  UBoardItem (base abstraite, vide pour l'instant)
@@ -85,6 +89,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 12. **Un changement de niveau passe toujours par `UBoardLevelFlowSubsystem`**, jamais par un `OpenLevel` direct ; l'ordre des niveaux n'existe que dans `DA_LevelSequence`. L'UI observe le jeu, elle ne décide d'aucune règle. Deux maps se comparent uniquement par `UBoardLevelSequence::GetPackageName` (préfixe PIE). Voir `Progression/CLAUDE.md`.
 13. **Dans le menu, `UMainMenuSubsystem` est le seul à changer d'écran et de caméra** ; widgets et controller lui envoient des demandes (`Request*`). Les boutons de menu ne sont jamais focusables (clavier par Enhanced Input). Voir `MainMenu/CLAUDE.md`.
 14. **En jeu, `ABoardHUD` est le seul à mettre en pause et à en sortir** ; quitter le niveau depuis l'interface passe par ses `Request*`. Les volumes du joueur passent uniquement par `UBoardAudioSubsystem::Get/SetChannelVolume`. Voir `UI/CLAUDE.md`.
+15. **Couleurs et polices de l'interface = tokens du thème** (Project Settings > Board UI Theme), via un style ou un Board Text : jamais de couleur ni de police en dur dans le code ou réglée à la main dans un WBP de production. Voir `UI/Theme/CLAUDE.md`.
 
 ## Normes C++
 
@@ -103,7 +108,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 - `meta = (ClampMin = "...")` sur les valeurs numériques réglables.
 - Getters : `UFUNCTION(BlueprintPure)` + `const`, définis directement dans le `.h`.
 
-**Catégories** (sans accents) : `Board`, `Board|Level` (données du layout), `Board|Grid`, `Board|Grid Preview`, `Board|Visuals`, `Board|Edition` (boutons `CallInEditor`), `GameFlow`, `Input`, `Camera`, `Board|Audio` (réglages audio d'un acteur). Data Assets du Level Editor : `Level Editor` (présentation dans l'outil), `Node`, `Node|Visuals`, `Entity`, `Item`, `Audio` (Sound Overrides). Audio : `Audio`, `Audio|Advanced`, `Audio|Defaults`. Poussière bleue : `BlueDust`, `BlueDust|Visuals`, `BlueDust|Debug`, `BlueDust|Niagara Parameters`. Validation : `Validation`. Enchaînement des niveaux : `Progression`, `Transition`. Interface : `UI`. Menu principal : `Menu`, `Menu|Rail`. Style de bouton (Data Asset) : `Text`, `Icon`, `Background`, `Size`. Canaux de volume : `Audio|Volume`. Corps de la Créature : `Creature|Body` (composant, acteur), `Body|Axis`, `Body|Spikes`, `Body|Spikes|Random Ranges`, `Body|Growth`, `Body|Disintegration` (Data Asset de style).
+**Catégories** (sans accents) : `Board`, `Board|Level` (données du layout), `Board|Grid`, `Board|Grid Preview`, `Board|Visuals`, `Board|Edition` (boutons `CallInEditor`), `GameFlow`, `Input`, `Camera`, `Board|Audio` (réglages audio d'un acteur). Data Assets du Level Editor : `Level Editor` (présentation dans l'outil), `Node`, `Node|Visuals`, `Entity`, `Item`, `Audio` (Sound Overrides). Audio : `Audio`, `Audio|Advanced`, `Audio|Defaults`. Poussière bleue : `BlueDust`, `BlueDust|Visuals`, `BlueDust|Debug`, `BlueDust|Niagara Parameters`. Validation : `Validation`. Enchaînement des niveaux : `Progression`, `Transition`. Interface : `UI`. Menu principal : `Menu`, `Menu|Rail`. Thème : `Theme|Palette`, `Theme|Typography` (Project Settings), `Theme` (Board Text, Board Panel) ; styles (Data Assets) : `Text`, `Icon`, `Background`, `Size`, `State`, `Slider`, `Select Box`, `List` ; aperçu Designer : `UI|Preview`. Canaux de volume : `Audio|Volume`. Corps de la Créature : `Creature|Body` (composant, acteur), `Body|Axis`, `Body|Spikes`, `Body|Spikes|Random Ranges`, `Body|Growth`, `Body|Disintegration` (Data Asset de style).
 
 **Data Assets** : leurs propriétés sont `EditAnywhere` (un Data Asset est une instance : `EditDefaultsOnly` les rendrait non modifiables).
 
@@ -116,7 +121,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 - nouveau fichier : commencer directement par `#pragma once` / les includes (pas de texte « Fill out your copyright notice »).
 
 **Logs** : toujours `UE_LOG(LogPlagueTaleGO, <Niveau>, TEXT("[Tag] message en français"))`.
-- tags existants : `[Board]`, `[GameFlow]`, `[GameMode]`, `[Controller]`, `[PlayerMove]`, `[Validation]`, `[Audio]`, `[BlueDust]`, `[LevelFlow]`, `[HUD]`, `[MainMenu]`, `[UI]`, `[Settings]`, `[Creature]`, `[CreatureBody]`.
+- tags existants : `[Board]`, `[GameFlow]`, `[GameMode]`, `[Controller]`, `[PlayerMove]`, `[Validation]`, `[Audio]`, `[BlueDust]`, `[LevelFlow]`, `[HUD]`, `[MainMenu]`, `[UI]`, `[Settings]`, `[UITheme]`, `[Creature]`, `[CreatureBody]`.
 - module éditeur : `UE_LOG(LogBoardEditor, …, TEXT("[BoardEditor] …"))` (`LogPlagueTaleGO` n'est pas exportée).
 - `Error` : niveau mal construit ou situation impossible. `Warning` : anormal mais récupérable. `Log` : événement important (changement d'état, spawn). `Verbose` : détail de debug.
 
@@ -153,6 +158,8 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 
 **Ajouter une option aux paramètres, un canal de volume, un bouton à la pause** : voir `UI/CLAUDE.md`, § Recettes.
 
+**Ajouter une couleur, un rôle de texte, un style, une animation de bouton, un nouveau type de style** : voir `UI/Theme/CLAUDE.md`, § Recettes.
+
 ## Registre des entités, objets et états
 
 > ⚠️ **Agent : quand une entité, un objet ou un état est ajouté, modifié ou supprimé pendant la session, mettre ce registre à jour dans le même changement.** Les mécaniques ne sont pas figées : indiquer le statut (prototype, validé par les GD…).
@@ -174,7 +181,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 | État | Statut |
 |---|---|
 | `UStartState` | Finit immédiatement (plus tard : intro, caméra) |
-| `UPlayerMoveState` | Implémenté : attend un clic sur une case voisine, puis la fin du déplacement |
+| `UPlayerMoveState` | Implémenté : attend un clic sur une case voisine, puis la fin du déplacement. Allume en néon les liens vers les cases accessibles (`Enter`), les éteint au début du déplacement et dans `Exit` (11/12/2026, prototype) |
 | `UItemUseState` | Stub : finit immédiatement |
 | `UEnemyTurnState` | Implémenté : lance le tour de toutes les Créatures en même temps, finit quand toutes ont fini. Défaite ensuite si `IsPlayerCaught()` (tête d'une Créature sur la case du joueur). Être détecté (joueur ou trace) ne fait pas perdre : la Créature passe en Chase jusqu'à sa mort |
 | `UVictoryState` | Terminal : log, son, niveau marqué terminé (`UBoardLevelFlowSubsystem`) ; écran de fin affiché par `ABoardHUD` (29/11/2026) |
