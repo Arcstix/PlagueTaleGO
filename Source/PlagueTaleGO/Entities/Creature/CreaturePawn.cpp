@@ -547,6 +547,14 @@ void ACreaturePawn::FinishDetecting()
 		return;
 	}
 
+	// Rien trouvé au bout de son trajet : plus rien à faire, elle disparaît tout de suite
+	// (sans attendre le tour suivant comme une fin de trajet sans détection)
+	if (PathIndex >= Path.Num())
+	{
+		Remove(ECreatureRemovalReason::EndOfPath);
+		return;
+	}
+
 	// Rien trouvé : elle reprend sa Patrol au tour suivant
 	Mode = ECreatureMode::Patrol;
 }
