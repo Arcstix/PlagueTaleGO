@@ -16,6 +16,8 @@ Board/                  Plateau : ABoard (grille, porte le layout, traits des li
                         ClearLinkHighlights), ABoardNode (case générée),
                         UBoardSubsystem (graphe, occupation, validation des déplacements, FindPath),
                         BoardTypes.h (FBoardLink, EBoardDirection), BoardTags.h (Gameplay Tags Board.Node.*)
+Camera/                 Caméra du plateau : ABoardCameraRig (bras + caméra, pose cible lissée ; animation d'entrée du niveau sur le
+                        champ de vision, réglages Camera|Entry), UBoardCameraBehavior (Fixed, Hitman GO : vues Default / Top, glisser)
 Level/                  Données du Level Editor : FBoardLayout, définitions (Data Assets), réglages, validation.
                         Documenté dans /Source/PlagueTaleGOEditor/CLAUDE.md
 Turns/                  Déroulé de la partie : UGameFlowSubsystem (chef d'orchestre), UGameFlowState (base),
@@ -48,7 +50,7 @@ Ajouter une dépendance de module : `PlagueTaleGO.Build.cs`, puis régénérer l
 ### Démarrage d'une partie
 1. `UBoardSubsystem::OnWorldBeginPlay` construit le graphe (avant les `BeginPlay` des acteurs) : cases `ABoardNode` + liens du layout. Il vérifie que la scène correspond au layout et relance la validation (résultats dans le log).
 2. `ABoardGameMode::StartPlay` → `Super::StartPlay()` → `SpawnBoardEntities()` : pour chaque entité du layout, crée le pion (spawn différé), lui passe ses réglages (`ApplyPlacementSettings`), puis `SnapToNode` l'enregistre dans le Board.
-3. `UGameFlowSubsystem::StartGame(PlayerPawn)` lance la machine à états.
+3. `UGameFlowSubsystem::StartGame(PlayerPawn)` lance la machine à états. `UStartState` joue l'animation d'entrée du niveau (champ de vision du `ABoardCameraRig` + son `Audio.Game.LevelEntry`) quand la map est nouvelle (`UBoardLevelFlowSubsystem::ConsumeLevelEntry`, faux à la relance) ; le joueur prend la main à sa fin.
 
 `ABoardHUD::BeginPlay` (pendant l'étape 2) lance le fondu d'entrée et s'abonne à `OnStateChanged` (écran de fin à la victoire, bouton Pause caché à la défaite) et à `UBoardLevelFlowSubsystem::OnTransitionStarted` (interface cachée avant le fondu).
 
@@ -108,7 +110,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 - `meta = (ClampMin = "...")` sur les valeurs numériques réglables.
 - Getters : `UFUNCTION(BlueprintPure)` + `const`, définis directement dans le `.h`.
 
-**Catégories** (sans accents) : `Board`, `Board|Level` (données du layout), `Board|Grid`, `Board|Grid Preview`, `Board|Visuals`, `Board|Edition` (boutons `CallInEditor`), `GameFlow`, `Input`, `Camera`, `Board|Audio` (réglages audio d'un acteur). Data Assets du Level Editor : `Level Editor` (présentation dans l'outil), `Node`, `Node|Visuals`, `Entity`, `Item`, `Audio` (Sound Overrides). Audio : `Audio`, `Audio|Advanced`, `Audio|Defaults`. Poussière bleue : `BlueDust`, `BlueDust|Visuals`, `BlueDust|Debug`, `BlueDust|Niagara Parameters`. Validation : `Validation`. Enchaînement des niveaux : `Progression`, `Transition`. Interface : `UI`. Menu principal : `Menu`, `Menu|Rail`. Thème : `Theme|Palette`, `Theme|Typography` (Project Settings), `Theme` (Board Text, Board Panel) ; styles (Data Assets) : `Text`, `Icon`, `Background`, `Size`, `State`, `Slider`, `Select Box`, `List` ; aperçu Designer : `UI|Preview`. Canaux de volume : `Audio|Volume`. Corps de la Créature : `Creature|Body` (composant, acteur), `Body|Axis`, `Body|Spikes`, `Body|Spikes|Random Ranges`, `Body|Growth`, `Body|Disintegration` (Data Asset de style).
+**Catégories** (sans accents) : `Board`, `Board|Level` (données du layout), `Board|Grid`, `Board|Grid Preview`, `Board|Visuals`, `Board|Edition` (boutons `CallInEditor`), `GameFlow`, `Input`, `Camera`, `Camera|Entry` (animation d'entrée du niveau, `ABoardCameraRig`), `Board|Audio` (réglages audio d'un acteur). Data Assets du Level Editor : `Level Editor` (présentation dans l'outil), `Node`, `Node|Visuals`, `Entity`, `Item`, `Audio` (Sound Overrides). Audio : `Audio`, `Audio|Advanced`, `Audio|Defaults`. Poussière bleue : `BlueDust`, `BlueDust|Visuals`, `BlueDust|Debug`, `BlueDust|Niagara Parameters`. Validation : `Validation`. Enchaînement des niveaux : `Progression`, `Transition`. Interface : `UI`. Menu principal : `Menu`, `Menu|Rail`. Thème : `Theme|Palette`, `Theme|Typography` (Project Settings), `Theme` (Board Text, Board Panel) ; styles (Data Assets) : `Text`, `Icon`, `Background`, `Size`, `State`, `Slider`, `Select Box`, `List` ; aperçu Designer : `UI|Preview`. Canaux de volume : `Audio|Volume`. Corps de la Créature : `Creature|Body` (composant, acteur), `Body|Axis`, `Body|Spikes`, `Body|Spikes|Random Ranges`, `Body|Growth`, `Body|Disintegration` (Data Asset de style).
 
 **Data Assets** : leurs propriétés sont `EditAnywhere` (un Data Asset est une instance : `EditDefaultsOnly` les rendrait non modifiables).
 
@@ -180,7 +182,7 @@ Victory, Defeat : terminaux (DecideNextState renvoie nullptr). La suite (recomme
 **États**
 | État | Statut |
 |---|---|
-| `UStartState` | Finit immédiatement (plus tard : intro, caméra) |
+| `UStartState` | Animation d'entrée du niveau à l'arrivée sur une nouvelle map (pas à la relance) : `ABoardCameraRig::PlayEntryAnimation` + `Audio.Game.LevelEntry`, finit à la fin de l'animation ; sinon finit immédiatement (11/12/2026, prototype) |
 | `UPlayerMoveState` | Implémenté : attend un clic sur une case voisine, puis la fin du déplacement. Allume en néon les liens vers les cases accessibles (`Enter`), les éteint au début du déplacement et dans `Exit` (11/12/2026, prototype) |
 | `UItemUseState` | Stub : finit immédiatement |
 | `UEnemyTurnState` | Implémenté : lance le tour de toutes les Créatures en même temps, finit quand toutes ont fini. Défaite ensuite si `IsPlayerCaught()` (tête d'une Créature sur la case du joueur). Être détecté (joueur ou trace) ne fait pas perdre : la Créature passe en Chase jusqu'à sa mort |

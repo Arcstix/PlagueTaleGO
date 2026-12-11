@@ -14,6 +14,12 @@ namespace
 	constexpr float PivotTolerance = 0.5f;       // cm
 	constexpr float AngleTolerance = 0.05f;      // degrés
 	constexpr float ArmLengthTolerance = 0.5f;   // cm
+
+	// Limite du champ de vision accepté par UCameraComponent
+	constexpr float MaxFieldOfView = 170.f;
+
+	// Les premières images après un chargement de map peuvent durer longtemps : sans limite, le début de l'animation serait sauté
+	constexpr float MaxEntryStep = 1.f / 30.f;   // s
 }
 
 // Sets default values
@@ -46,6 +52,7 @@ void ABoardCameraRig::BeginPlay()
 	Super::BeginPlay();
 	// Le bras se met à jour après le rig dans la même image : pas d'image de retard
 	SpringArm->PrimaryComponentTick.AddPrerequisite(this, PrimaryActorTick);
+	BaseFieldOfView = Camera->FieldOfView;
 
 	SetTargetPose(GetFramingPose(), true);
 
@@ -119,10 +126,53 @@ void ABoardCameraRig::Tick(float DeltaTime)
 	if (HasReachedTarget())
 	{
 		CurrentPose = TargetPose;     // on termine pile sur la cible
-		SetActorTickEnabled(false);
 	}
 
 	ApplyPose(CurrentPose);
+	TickEntryAnimation(DeltaTime);
+	UpdateTickEnabled();
+}
+
+void ABoardCameraRig::UpdateTickEnabled()
+{
+	SetActorTickEnabled(bPlayingEntryAnimation || !HasReachedTarget());
+}
+
+bool ABoardCameraRig::PlayEntryAnimation()
+{
+	if (EntryDuration <= 0.f || EntryFOVOffset <= 0.f)
+	{
+		return false;
+	}
+
+	EntryElapsed = 0.f;
+	bPlayingEntryAnimation = true;
+	Camera->SetFieldOfView(GetEntryStartFieldOfView());
+	UpdateTickEnabled();
+	return true;
+}
+
+float ABoardCameraRig::GetEntryStartFieldOfView() const
+{
+	return FMath::Min(BaseFieldOfView + EntryFOVOffset, MaxFieldOfView);
+}
+
+void ABoardCameraRig::TickEntryAnimation(float DeltaTime)
+{
+	if (!bPlayingEntryAnimation)
+	{
+		return;
+	}
+
+	EntryElapsed += FMath::Min(DeltaTime, MaxEntryStep);
+	const float Alpha = FMath::Clamp(EntryElapsed / EntryDuration, 0.f, 1.f);
+	Camera->SetFieldOfView(FMath::InterpEaseOut(GetEntryStartFieldOfView(), BaseFieldOfView, Alpha, EntryEaseExponent));
+
+	if (Alpha >= 1.f)
+	{
+		bPlayingEntryAnimation = false;
+		OnEntryAnimationFinished.Broadcast();
+	}
 }
 
 void ABoardCameraRig::SetTargetPose(const FBoardCameraPose& NewTarget, bool bInstant)
@@ -133,16 +183,14 @@ void ABoardCameraRig::SetTargetPose(const FBoardCameraPose& NewTarget, bool bIns
 	{
 		CurrentPose = TargetPose;
 		ApplyPose(CurrentPose);
-		SetActorTickEnabled(false);
-		return;
 	}
 
-	SetActorTickEnabled(!HasReachedTarget());
+	UpdateTickEnabled();
 }
 
 void ABoardCameraRig::HandleViewStep(int32 Step)
 {
-	if (Behavior)
+	if (Behavior && !bPlayingEntryAnimation)
 	{
 		Behavior->HandleViewStep(Step);
 	}
@@ -150,7 +198,7 @@ void ABoardCameraRig::HandleViewStep(int32 Step)
 
 void ABoardCameraRig::HandleDragStart()
 {
-	if (Behavior)
+	if (Behavior && !bPlayingEntryAnimation)
 	{
 		Behavior->HandleDragStart();
 	}
@@ -158,7 +206,7 @@ void ABoardCameraRig::HandleDragStart()
 
 void ABoardCameraRig::HandleDrag(const FVector2D& MouseDelta)
 {
-	if (Behavior)
+	if (Behavior && !bPlayingEntryAnimation)
 	{
 		Behavior->HandleDrag(MouseDelta);
 	}

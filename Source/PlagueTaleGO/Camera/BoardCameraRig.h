@@ -13,6 +13,8 @@ class UCameraComponent;
 class UBoardCameraBehavior;
 class ABoardNode;
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnBoardCameraEntryFinished);
+
 /**
  * Caméra du plateau : un bras et une caméra au bout.
  * Le rig garde une pose cible et une pose actuelle ; l'actuelle rejoint la cible à chaque image.
@@ -34,8 +36,20 @@ public:
 	const FBoardCameraPose& GetTargetPose() const { return TargetPose; }
 	const FBoardCameraPose& GetCurrentPose() const { return CurrentPose; }
 
-	// Vrai tant que la caméra n'a pas atteint sa cible
+	// Vrai tant que la caméra n'a pas atteint sa cible ou que l'animation d'entrée joue
 	bool IsMoving() const { return IsActorTickEnabled(); }
+
+	// --- Animation d'entrée du niveau (lancée par UStartState) ---
+
+	// Élargit le champ de vision puis le ramène à sa valeur de base. Faux si l'animation est désactivée (durée ou décalage à 0) :
+	// OnEntryAnimationFinished ne sera alors pas diffusé.
+	bool PlayEntryAnimation();
+
+	UFUNCTION(BlueprintPure, Category = "Camera")
+	bool IsPlayingEntryAnimation() const { return bPlayingEntryAnimation; }
+
+	UPROPERTY(BlueprintAssignable, Category = "Camera")
+	FOnBoardCameraEntryFinished OnEntryAnimationFinished;
 
 	// Pose de cadrage : pivot = position du rig, angle et distance de départ.
 	// Les comportements gardent le pivot et appliquent leur propre point de vue.
@@ -83,6 +97,22 @@ protected:
 		ClampMin = "0", Units = "Centimeters", ToolTip = "Distance between the pivot and the camera at start."))
 	float StartArmLength = 1500.f;
 
+	// --- Animation d'entrée du niveau ---
+
+	UPROPERTY(EditAnywhere, Category = "Camera|Entry", meta = (
+		ClampMin = "0", ClampMax = "90", Units = "Degrees",
+		ToolTip = "Field of view added at the start of the level entry animation: the camera starts wider and narrows back to its own field of view. 0 = no animation."))
+	float EntryFOVOffset = 20.f;
+
+	UPROPERTY(EditAnywhere, Category = "Camera|Entry", meta = (
+		ClampMin = "0", Units = "Seconds",
+		ToolTip = "Duration of the level entry animation. The player can act once it is over. 0 = no animation."))
+	float EntryDuration = 1.5f;
+
+	UPROPERTY(EditAnywhere, Category = "Camera|Entry", meta = (
+		ClampMin = "1", ToolTip = "Ease out strength of the entry animation. 1 = constant speed, higher = faster start and softer landing."))
+	float EntryEaseExponent = 3.f;
+
 	// --- Lissage (vitesses d'interpolation, 0 = instantané) ---
 
 	UPROPERTY(EditAnywhere, Category = "Camera|Smoothing", meta = (
@@ -106,6 +136,16 @@ private:
 	void ApplyArm(const FBoardCameraPose& Pose);
 
 	bool HasReachedTarget() const;
+
+	void TickEntryAnimation(float DeltaTime);
+	float GetEntryStartFieldOfView() const;
+
+	// Le rig ne tick que pendant un mouvement ou l'animation d'entrée
+	void UpdateTickEnabled();
+
+	float BaseFieldOfView = 90.f;
+	float EntryElapsed = 0.f;
+	bool bPlayingEntryAnimation = false;
 
 	// Visibles dans le Details du rig en PIE, pour le débogage
 	UPROPERTY(VisibleInstanceOnly, Transient, Category = "Camera|Debug")

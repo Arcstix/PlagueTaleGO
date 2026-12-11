@@ -20,6 +20,9 @@ namespace AudioTags
 	// Joué via ABoardPawn::MoveSoundEvent, réglé dans BP_PlayerPawn
 	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Player_Footstep);
 
+	// Arrivée dans un niveau, au début de l'animation d'entrée (2D, son court). Pas joué à la relance du niveau
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Game_LevelEntry);
+
 	// Victoire : le joueur atteint une sortie (2D, son court)
 	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Game_Victory);
 

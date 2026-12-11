@@ -16,6 +16,9 @@
     niveau quitté (grisé, avec un son de refus, si aucune map de menu n'est réglée).
 - Tout changement de niveau passe par un **fondu au noir, image et son**, et chaque niveau (ou le menu) commence par un
   fondu depuis le noir.
+- **Animation d'entrée** : en arrivant sur un niveau depuis une autre map (menu, Suivant, Précédent, `LevelFlow.Open`) ou
+  au premier chargement (Play en PIE), la caméra part plus large (champ de vision) et se resserre pendant le fondu, avec
+  le son `Audio.Game.LevelEntry` ; le joueur ne prend la main qu'à la fin. Pas d'animation à la relance (bouton ou défaite).
 - Un niveau gagné est **sauvegardé** comme terminé. **Déblocage séquentiel** : le niveau N est jouable si N-1 est terminé
   (`IsLevelUnlocked`, lu par le menu).
 - À la **défaite**, pas d'écran de fin : le niveau se **relance seul** après `Defeat Restart Delay` (1,5 s par défaut), puis
@@ -32,6 +35,7 @@ Progression/
   BoardProgressSaveGame.h         UBoardProgressSaveGame : niveaux terminés (slot « BoardProgress »)
   BoardLevelFlowSubsystem.h/.cpp  UBoardLevelFlowSubsystem (Game Instance) : niveau courant, changements de niveau (dont OpenLevel
                                   depuis le menu), fondu image + son, sauvegarde, déblocage, retour au menu (ConsumeMenuReturn),
+                                  nouvelle session sur la map (ConsumeLevelEntry, lu par UStartState),
                                   OnTransitionStarted (l'interface se cache avant le fondu)
   LevelFlowCommands.cpp           Commandes console LevelFlow.* (hors Shipping)
 UI/
@@ -54,6 +58,7 @@ PlayerMove ─► UVictoryState::Enter ─► UBoardLevelFlowSubsystem::MarkCurr
                            fondu au noir image + son (PlayerCameraManager) ─► timer ─► UGameplayStatics::OpenLevel
                                                                       │ nouvelle map
                          PostLoadMapWithWorld (fin du changement, volume rétabli) ; ABoardHUD / AMainMenuHUD::BeginPlay ─► FadeIn
+                         UStartState::Enter ─► ConsumeLevelEntry ? ─► ABoardCameraRig::PlayEntryAnimation + son ─► fin ─► Finish
 
 PlayerMove / EnemyTurn ─► UDefeatState::Enter ─► timer DefeatRestartDelay ─► UBoardLevelFlowSubsystem::RestartLevel
      └─ OnStateChanged ─► ABoardHUD : bouton Pause caché, pause refusée (Relancer du HUD = passer le délai)
@@ -70,6 +75,9 @@ Tout changement accepté (TransitionTo) ─► OnTransitionStarted ─► ABoard
 - **Fondu audio** : `StartCameraFade(…, bShouldFadeAudio = true)` fait suivre au volume général l'opacité du fondu
   (volume « transient » de l'appareil audio). Il survit au changement de map : `HandlePostLoadMap` le remet à 1, le fondu
   d'entrée le reprend à l'image suivante.
+- **Nouvelle session ou relance** : `TransitionTo` mémorise si la map cible diffère de la map courante (`bLevelEntryPending`,
+  vrai au lancement du jeu). `UStartState` le lit une seule fois (`ConsumeLevelEntry`) : animation d'entrée, ou partie
+  lancée directement à la relance. L'animation est une étape de la machine à états (l'état Start attend sa fin), pas de l'UI.
 - **Retour au menu** : `OpenMenu` mémorise le niveau quitté ; le menu le lit une seule fois (`ConsumeMenuReturn`) pour
   s'ouvrir sur la sélection. Une ouverture directe de la map du menu repart sur l'écran titre.
 - **Interface et fondu** : le fondu de caméra (`StartCameraFade`) est dessiné SOUS les widgets UMG. Le subsystem ajoute donc au
@@ -105,6 +113,7 @@ Tout changement accepté (TransitionTo) ─► OnTransitionStarted ─► ABoard
 | `Content/UI/HUD/Level/WBP_LevelEnd` (parent `BoardLevelEndWidget`) | `RestartButton`, `MenuButton`, `NextButton` = des **`WBP_MenuButton` / `WBP_MenuIconButton`** (style, libellé et sons sur l'instance) ; texte optionnel `LevelInfoText` (Board Text conseillé) ; animation d'apparition optionnelle `ShowAnim` (`UI/CLAUDE.md` § 3) |
 | `Content/Blueprints/UI/BP_BoardHUD` (parent `BoardHUD`) | `Level End Widget Class` = `WBP_LevelEnd`, `Level End Delay` |
 | `BP_BoardGameMode` | `HUD Class` = `BP_BoardHUD` |
+| `Content/Blueprints/BP_BoardCameraRig` (ou l'instance du niveau) | *Camera › Entry* : `Entry FOV Offset` (degrés ajoutés au départ), `Entry Duration` (0 = pas d'animation), `Entry Ease Exponent` |
 | `DefaultGame.ini` | `/Game/Data/Levels` cuit d'office (référencé seulement par les Project Settings, comme `/Game/Audio`) |
 
 ## 6. Recettes
@@ -120,6 +129,10 @@ de la liste est l'ordre de jeu. Une map absente de la séquence reste jouable (t
 **Écran de défaite** : abandonné au profit de la relance automatique (11/12/2026). S'il revient : retirer le timer de
 `UDefeatState`, puis dans `ABoardHUD::HandleGameFlowStateChanged` afficher l'écran de fin à la défaite avec le résultat
 (ex. `SetResult(bool bVictory)` avant `AddToViewport`) pour cacher Next et changer le titre. Ne pas marquer le niveau terminé.
+
+**Régler l'animation d'entrée** (aucun code) : `BP_BoardCameraRig` > *Camera › Entry* pour tous les niveaux, ou l'instance du
+rig dans un niveau pour celui-ci. Son : entrée `Audio.Game.LevelEntry` de `DA_AudioLibrary`. Autre élément à animer à
+l'entrée (UI, décor) : le lancer depuis `UStartState::TryPlayLevelEntry` et ne faire finir l'état qu'une fois tout terminé.
 
 **Réagir à un changement de niveau** (cacher un widget, couper un son…) : s'abonner à
 `UBoardLevelFlowSubsystem::OnTransitionStarted` dans `BeginPlay`, se désabonner dans `EndPlay` (le subsystem survit à la map).
@@ -170,6 +183,8 @@ des niveaux à son ouverture : après une commande de progression, `LevelFlow.Me
 | 11/12/2026 | `OnTransitionStarted` : le HUD se cache à tout changement de niveau (plus d'appel à `PrepareLevelExit` dans chaque `Request*`) | La relance auto ne passe pas par le HUD ; couvre aussi les commandes console |
 | 11/12/2026 | Fondu au-dessus de l'interface : image Slate qui recopie le fondu de caméra (`EnsureFadeOverlay`), plutôt que remplacer le fondu de caméra | L'interface (écran de fin, écrans du menu) restait visible pendant le fondu ; garde le fondu audio natif et couvre aussi les fondus du menu principal sans les modifier |
 | 11/12/2026 | Écran de fin = `UMenuScreenWidget`, affiché par `ShowScreen` | Animation d'apparition `ShowAnim` comme les autres écrans |
+| 11/12/2026 | Animation d'entrée : zoom par le champ de vision (FOV) du `ABoardCameraRig`, en même temps que le fondu, entrées bloquées (plateau et caméra) jusqu'à la fin ; jouée par `UStartState` | Choix de l'équipe ; l'état Start était prévu pour l'intro (modèle Hitman GO) |
+| 11/12/2026 | « Nouvelle session » = map cible différente de la map courante, ou premier chargement (`ConsumeLevelEntry`) | Exclut la relance (bouton, défaite) sans cas particulier ; le Play direct en PIE montre l'animation |
 
 ## 9. Pièges UE rencontrés
 
@@ -188,6 +203,8 @@ des niveaux à son ouverture : après une commande de progression, `LevelFlow.Me
 - **Cuisson** : une map ou un Data Asset référencé seulement depuis un `.ini` n'est pas forcément cuit → `/Game/Data/Levels`
   dans *Directories to Always Cook*. Tester un build packagé ; si une map manque, l'ajouter à *List of maps to include*.
 - **BindWidget absent ou mal nommé** : erreur de compilation du WBP (le nom du widget doit être exactement celui du membre C++).
+- **Premières images après un chargement** : leur `DeltaTime` peut être long (jusqu'à 0,4 s, limite des World Settings) et
+  sauterait le début d'une animation lancée au démarrage → chaque pas de l'animation d'entrée est limité à 1/30 s (`ABoardCameraRig::TickEntryAnimation`).
 - **Pause et timers** : un monde en pause (`SetPause`) ne fait plus avancer ses timers → `TransitionTo` appelle
   `SetGamePaused(false)` avant de lancer le fondu.
 - **`NativeOnInitialized` vs `NativeConstruct`** : le premier n'est appelé qu'une fois (création), le second à chaque

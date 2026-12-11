@@ -6,8 +6,13 @@
 #include "PlagueTaleGO/Turns/GameFlowState.h"
 #include "StartState.generated.h"
 
-// Premier état de la partie. Finit tout de suite pour l'instant
-// (plus tard : intro, caméra, affichage du niveau…).
+class ABoardCameraRig;
+
+/**
+ * Premier état de la partie : joue l'animation d'entrée du niveau (zoom de la caméra + son), puis finit.
+ * Finit immédiatement à la relance d'un niveau, ou sans animation possible (pas de rig, animation désactivée).
+ * N'accepte aucune entrée : le joueur ne peut agir qu'une fois l'animation terminée.
+ */
 UCLASS()
 class PLAGUETALEGO_API UStartState : public UGameFlowState
 {
@@ -15,4 +20,14 @@ class PLAGUETALEGO_API UStartState : public UGameFlowState
 
 public:
 	virtual void Enter() override;
+	virtual void Exit() override;
+
+private:
+	bool TryPlayLevelEntry();
+
+	UFUNCTION()
+	void HandleEntryAnimationFinished();
+
+	UPROPERTY()
+	TObjectPtr<ABoardCameraRig> CameraRig;
 };

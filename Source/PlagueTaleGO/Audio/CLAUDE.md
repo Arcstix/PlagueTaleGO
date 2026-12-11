@@ -103,11 +103,12 @@ Un son sans Sound Class prend `SC_SFX` (classe par défaut) et suit donc Effets 
 > ⚠️ **Agent : tenir ce tableau à jour dans le même changement que le code** (ajout, déplacement, suppression d'un
 > événement), puis la liste du guide partagé. Les événements ne sont pas figés : indiquer le statut.
 
-État au 06/12/2026 (paramètres et pause ajoutés) :
+État au 11/12/2026 (animation d'entrée du niveau ajoutée) :
 
 | Tag | Déclencheur | Nature | Contexte (varie selon) | Statut |
 |---|---|---|---|---|
 | `Audio.Player.Footstep` | `ABoardPawn::BeginMove` via `MoveSoundEvent` (réglé dans `BP_PlayerPawn`) | 3D, court | Type de la case de destination | Branché, prototype |
+| `Audio.Game.LevelEntry` | `UStartState::Enter`, au début de l'animation d'entrée du niveau (arrivée depuis une autre map ou premier chargement ; pas à la relance) | 2D, court | — | Branché, sans son |
 | `Audio.Game.Victory` | `UVictoryState::Enter` | 2D, court | — | Branché |
 | `Audio.Game.Defeat` | `UDefeatState::Enter` | 2D, court | — | Branché (joueur attrapé : tête d'une Créature sur sa case) |
 | `Audio.UI.HoverNode` | `UGameFlowSubsystem::PlayHoverSound` (survol d'une case **cliquable** dans l'état courant, sans objet) | 2D, court | Type de la case survolée | Branché |

@@ -208,6 +208,13 @@ bool UBoardLevelFlowSubsystem::ConsumeMenuReturn(int32& OutLevelIndex)
 	return bWasPending;
 }
 
+bool UBoardLevelFlowSubsystem::ConsumeLevelEntry()
+{
+	const bool bWasPending = bLevelEntryPending;
+	bLevelEntryPending = false;
+	return bWasPending;
+}
+
 bool UBoardLevelFlowSubsystem::TransitionTo(const FString& PackageName, float FadeDurationOverride)
 {
 	UWorld* World = GetCurrentWorld();
@@ -224,6 +231,7 @@ bool UBoardLevelFlowSubsystem::TransitionTo(const FString& PackageName, float Fa
 	}
 
 	bIsTransitioning = true;
+	bLevelEntryPending = PackageName != GetCurrentLevelPackageName();
 	PendingLevel = PackageName;
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[LevelFlow] Changement de niveau : %s -> %s"), *GetCurrentLevelPackageName(), *PendingLevel);
 	OnTransitionStarted.Broadcast();

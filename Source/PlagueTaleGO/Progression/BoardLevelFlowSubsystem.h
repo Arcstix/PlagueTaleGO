@@ -96,6 +96,10 @@ public:
 	// Lu une seule fois : un lancement direct de la map du menu repart sur l'écran titre.
 	bool ConsumeMenuReturn(int32& OutLevelIndex);
 
+	// Vrai si la map courante commence une nouvelle session : premier chargement du jeu, ou arrivée depuis une autre map.
+	// Faux après une relance (même map). Lu une seule fois, par l'animation d'entrée du niveau (UStartState).
+	bool ConsumeLevelEntry();
+
 	// --- Progression sauvegardée ---
 
 	// Sans effet si la map courante n'est pas dans la séquence
@@ -142,4 +146,7 @@ private:
 
 	bool bMenuReturnPending = false;
 	int32 MenuReturnLevelIndex = INDEX_NONE;
+
+	// Vrai au lancement du jeu (aucune map précédente), puis recalculé à chaque changement accepté
+	bool bLevelEntryPending = true;
 };
