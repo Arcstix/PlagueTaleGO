@@ -4,6 +4,9 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SplineComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraFunctionLibrary.h"
@@ -33,6 +36,12 @@ ACreatureBody::ACreatureBody()
 	HeadCopy->SetMobility(EComponentMobility::Movable);
 	HeadCopy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	HeadCopy->SetVisibility(false);
+
+	HeadPoseCopy = CreateDefaultSubobject<UPoseableMeshComponent>(TEXT("HeadPoseCopy"));
+	HeadPoseCopy->SetupAttachment(RootComponent);
+	HeadPoseCopy->SetMobility(EComponentMobility::Movable);
+	HeadPoseCopy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HeadPoseCopy->SetVisibility(false);
 }
 
 void ACreatureBody::Setup(UCreatureBodyStyle* InStyle, const ABoardPawn* InHead)
@@ -104,7 +113,7 @@ void ACreatureBody::AddStep(const FVector& From, const FVector& To, bool bFromHo
 	UpdateTickState();
 }
 
-void ACreatureBody::Disintegrate(const UStaticMeshComponent* HeadMesh)
+void ACreatureBody::Disintegrate(const UMeshComponent* HeadMesh)
 {
 	if (!Style || bDisintegrating)
 	{
@@ -122,25 +131,29 @@ void ACreatureBody::Disintegrate(const UStaticMeshComponent* HeadMesh)
 	GrowingSpikes.Reset();
 	bTrackingHead = false;
 
-	if (Style->bDisintegrateHead && HeadMesh && HeadMesh->GetStaticMesh())
+	if (Style->bDisintegrateHead)
 	{
-		HeadCopy->SetStaticMesh(HeadMesh->GetStaticMesh());
-		HeadCopy->SetWorldTransform(HeadMesh->GetComponentTransform());
-
-		// Toujours de nouveaux matériaux dynamiques : ceux de la tête peuvent déjà en être (effets de lumière)
-		// et doivent rester intacts pour sa réapparition
-		for (int32 Slot = 0; Slot < HeadMesh->GetNumMaterials(); ++Slot)
+		if (const USkeletalMeshComponent* SkeletalHead = Cast<USkeletalMeshComponent>(HeadMesh))
 		{
-			UMaterialInterface* Source = HeadMesh->GetMaterial(Slot);
-			if (!Source)
+			// Tête animée : copie figée dans la pose où l'animation en était au moment du retrait
+			if (SkeletalHead->GetSkeletalMeshAsset())
 			{
-				continue;
+				HeadPoseCopy->SetSkinnedAssetAndUpdate(SkeletalHead->GetSkeletalMeshAsset());
+				HeadPoseCopy->SetWorldTransform(SkeletalHead->GetComponentTransform());
+				// L'API demande un pointeur non const ; la tête n'est que lue
+				HeadPoseCopy->CopyPoseFromSkeletalComponent(const_cast<USkeletalMeshComponent*>(SkeletalHead));
+				ShowHeadCopy(HeadPoseCopy, SkeletalHead);
 			}
-			UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Source, this);
-			HeadCopy->SetMaterial(Slot, Material);
-			HeadMaterials.Add(Material);
 		}
-		HeadCopy->SetVisibility(true);
+		else if (const UStaticMeshComponent* StaticHead = Cast<UStaticMeshComponent>(HeadMesh))
+		{
+			if (StaticHead->GetStaticMesh())
+			{
+				HeadCopy->SetStaticMesh(StaticHead->GetStaticMesh());
+				HeadCopy->SetWorldTransform(StaticHead->GetComponentTransform());
+				ShowHeadCopy(HeadCopy, StaticHead);
+			}
+		}
 	}
 
 	bDisintegrating = true;
@@ -169,6 +182,9 @@ void ACreatureBody::ResetBody()
 	HeadCopy->SetVisibility(false);
 	HeadCopy->SetStaticMesh(nullptr);
 	HeadCopy->EmptyOverrideMaterials();
+	HeadPoseCopy->SetVisibility(false);
+	HeadPoseCopy->SetSkinnedAssetAndUpdate(nullptr);
+	HeadPoseCopy->EmptyOverrideMaterials();
 	HeadMaterials.Reset();
 
 	if (Style && Style->Seed != 0)
@@ -393,9 +409,28 @@ void ACreatureBody::SetShadowFollowsDissolve(bool bEnabled)
 		Apply(Spikes);
 	}
 	Apply(HeadCopy);
+	Apply(HeadPoseCopy);
 }
 
-void ACreatureBody::SpawnDisintegrationParticles(const UStaticMeshComponent* HeadMesh) const
+void ACreatureBody::ShowHeadCopy(UMeshComponent* Copy, const UMeshComponent* Source)
+{
+	// Toujours de nouveaux matériaux dynamiques : ceux de la tête peuvent déjà en être (effets de lumière)
+	// et doivent rester intacts pour sa réapparition
+	for (int32 Slot = 0; Slot < Source->GetNumMaterials(); ++Slot)
+	{
+		UMaterialInterface* SourceMaterial = Source->GetMaterial(Slot);
+		if (!SourceMaterial)
+		{
+			continue;
+		}
+		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(SourceMaterial, this);
+		Copy->SetMaterial(Slot, Material);
+		HeadMaterials.Add(Material);
+	}
+	Copy->SetVisibility(true);
+}
+
+void ACreatureBody::SpawnDisintegrationParticles(const UMeshComponent* HeadMesh) const
 {
 	UNiagaraSystem* System = Style ? Style->DisintegrationParticles.Get() : nullptr;
 	if (!System)
