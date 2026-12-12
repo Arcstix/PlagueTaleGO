@@ -140,7 +140,7 @@ void ABoardCameraRig::UpdateTickEnabled()
 
 bool ABoardCameraRig::PlayEntryAnimation()
 {
-	if (EntryDuration <= 0.f || EntryFOVOffset <= 0.f)
+	if (EntryDuration <= 0.f)
 	{
 		return false;
 	}

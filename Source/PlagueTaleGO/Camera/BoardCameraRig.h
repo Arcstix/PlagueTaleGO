@@ -48,6 +48,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Camera")
 	bool IsPlayingEntryAnimation() const { return bPlayingEntryAnimation; }
 
+	// Durée du fondu depuis le noir pendant l'animation d'entrée ; < 0 : Fade Duration des Project Settings
+	float GetEntryFadeDurationOverride() const { return bOverrideEntryFadeDuration ? EntryFadeDuration : -1.f; }
+
 	UPROPERTY(BlueprintAssignable, Category = "Camera")
 	FOnBoardCameraEntryFinished OnEntryAnimationFinished;
 
@@ -100,7 +103,7 @@ protected:
 	// --- Animation d'entrée du niveau ---
 
 	UPROPERTY(EditAnywhere, Category = "Camera|Entry", meta = (
-		ClampMin = "0", ClampMax = "90", Units = "Degrees",
+		ClampMin = "-90", ClampMax = "90", Units = "Degrees",
 		ToolTip = "Field of view added at the start of the level entry animation: the camera starts wider and narrows back to its own field of view. 0 = no animation."))
 	float EntryFOVOffset = 20.f;
 
@@ -112,6 +115,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Camera|Entry", meta = (
 		ClampMin = "1", ToolTip = "Ease out strength of the entry animation. 1 = constant speed, higher = faster start and softer landing."))
 	float EntryEaseExponent = 3.f;
+
+	UPROPERTY(EditAnywhere, Category = "Camera|Entry", meta = (InlineEditConditionToggle))
+	bool bOverrideEntryFadeDuration = false;
+
+	UPROPERTY(EditAnywhere, Category = "Camera|Entry", meta = (
+		EditCondition = "bOverrideEntryFadeDuration", ClampMin = "0", Units = "Seconds",
+		ToolTip = "Fade from black played with the level entry animation. 0 = no fade. Unchecked: Fade Duration of Project Settings > Board Levels. A restart keeps the regular fade."))
+	float EntryFadeDuration = 1.f;
 
 	// --- Lissage (vitesses d'interpolation, 0 = instantané) ---
 

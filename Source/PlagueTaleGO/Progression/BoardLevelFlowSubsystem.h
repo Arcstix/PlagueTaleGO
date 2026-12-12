@@ -89,8 +89,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Progression")
 	bool OpenLevel(int32 LevelIndex, float FadeDurationOverride = -1.f);
 
-	// Fondu depuis le noir (image et son), au début d'un niveau ou du menu
-	void FadeIn(APlayerController* PlayerController);
+	// Fondu depuis le noir (image et son), au début d'un niveau ou du menu. FadeDurationOverride < 0 : Fade Duration des Project Settings.
+	// Rappelé pendant un fondu d'entrée, le relance depuis le noir avec la nouvelle durée (0 = image visible tout de suite).
+	// bFadeAudio faux : seule l'image fond, le son est à plein volume dès le départ.
+	void FadeIn(APlayerController* PlayerController, float FadeDurationOverride = -1.f, bool bFadeAudio = true);
 
 	// Vrai si la map du menu a été ouverte par OpenMenu : OutLevelIndex = niveau quitté (INDEX_NONE si hors séquence).
 	// Lu une seule fois : un lancement direct de la map du menu repart sur l'écran titre.

@@ -262,15 +262,31 @@ void UBoardLevelFlowSubsystem::OpenPendingLevel()
 	UGameplayStatics::OpenLevel(World, FName(*PendingLevel));
 }
 
-void UBoardLevelFlowSubsystem::FadeIn(APlayerController* PlayerController)
+void UBoardLevelFlowSubsystem::FadeIn(APlayerController* PlayerController, float FadeDurationOverride, bool bFadeAudio)
 {
 	EnsureFadeOverlay();
-	const float FadeDuration = GetDefault<UBoardLevelSettings>()->FadeDuration;
-	if (FadeDuration <= 0.f || !PlayerController || !PlayerController->PlayerCameraManager)
+	if (!PlayerController || !PlayerController->PlayerCameraManager)
 	{
 		return;
 	}
-	PlayerController->PlayerCameraManager->StartCameraFade(1.f, 0.f, FadeDuration, FLinearColor::Black, true);
+
+	// Un fondu audio déjà lancé a pu baisser le volume général, qui ne remonte pas seul si le nouveau fondu ne touche plus au son
+	const UWorld* World = PlayerController->GetWorld();
+	if (!bFadeAudio && World)
+	{
+		if (FAudioDeviceHandle AudioDevice = World->GetAudioDevice())
+		{
+			AudioDevice->SetTransientPrimaryVolume(1.f);
+		}
+	}
+
+	const float FadeDuration = FadeDurationOverride >= 0.f ? FadeDurationOverride : GetDefault<UBoardLevelSettings>()->FadeDuration;
+	if (FadeDuration <= 0.f)
+	{
+		PlayerController->PlayerCameraManager->StopCameraFade();
+		return;
+	}
+	PlayerController->PlayerCameraManager->StartCameraFade(1.f, 0.f, FadeDuration, FLinearColor::Black, bFadeAudio);
 }
 
 // ---------------------------------------------------------------------------

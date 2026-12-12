@@ -37,7 +37,7 @@ bool UStartState::TryPlayLevelEntry()
 	}
 
 	const UWorld* World = GetWorld();
-	const ABoardPlayerController* Controller = World ? Cast<ABoardPlayerController>(World->GetFirstPlayerController()) : nullptr;
+	ABoardPlayerController* Controller = World ? Cast<ABoardPlayerController>(World->GetFirstPlayerController()) : nullptr;
 	ABoardCameraRig* Rig = Controller ? Controller->GetCameraRig() : nullptr;
 	if (!Rig)
 	{
@@ -51,6 +51,12 @@ bool UStartState::TryPlayLevelEntry()
 	if (!CameraRig->PlayEntryAnimation())
 	{
 		return false;
+	}
+
+	// Même image que le fondu lancé par ABoardHUD::BeginPlay : le relancer avec les réglages de l'animation ne se voit pas
+	if (CameraRig->GetEntryFadeDurationOverride() >= 0.f)
+	{
+		LevelFlow->FadeIn(Controller, CameraRig->GetEntryFadeDurationOverride(), false);
 	}
 
 	if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))

@@ -113,7 +113,7 @@ Tout changement accepté (TransitionTo) ─► OnTransitionStarted ─► ABoard
 | `Content/UI/HUD/Level/WBP_LevelEnd` (parent `BoardLevelEndWidget`) | `RestartButton`, `MenuButton`, `NextButton` = des **`WBP_MenuButton` / `WBP_MenuIconButton`** (style, libellé et sons sur l'instance) ; texte optionnel `LevelInfoText` (Board Text conseillé) ; animation d'apparition optionnelle `ShowAnim` (`UI/CLAUDE.md` § 3) |
 | `Content/Blueprints/UI/BP_BoardHUD` (parent `BoardHUD`) | `Level End Widget Class` = `WBP_LevelEnd`, `Level End Delay` |
 | `BP_BoardGameMode` | `HUD Class` = `BP_BoardHUD` |
-| `Content/Blueprints/BP_BoardCameraRig` (ou l'instance du niveau) | *Camera › Entry* : `Entry FOV Offset` (degrés ajoutés au départ), `Entry Duration` (0 = pas d'animation), `Entry Ease Exponent` |
+| `Content/Blueprints/BP_BoardCameraRig` (ou l'instance du niveau) | *Camera › Entry* : `Entry FOV Offset` (degrés ajoutés au départ), `Entry Duration` (0 = pas d'animation), `Entry Ease Exponent`, `Entry Fade Duration` (case Override : fondu depuis le noir de l'animation, sinon `Fade Duration`), `Entry Fade Audio` (décoché : seule l'image fond, tout le son du niveau démarre à plein volume) |
 | `DefaultGame.ini` | `/Game/Data/Levels` cuit d'office (référencé seulement par les Project Settings, comme `/Game/Audio`) |
 
 ## 6. Recettes
@@ -131,7 +131,9 @@ de la liste est l'ordre de jeu. Une map absente de la séquence reste jouable (t
 (ex. `SetResult(bool bVictory)` avant `AddToViewport`) pour cacher Next et changer le titre. Ne pas marquer le niveau terminé.
 
 **Régler l'animation d'entrée** (aucun code) : `BP_BoardCameraRig` > *Camera › Entry* pour tous les niveaux, ou l'instance du
-rig dans un niveau pour celui-ci. Son : entrée `Audio.Game.LevelEntry` de `DA_AudioLibrary`. Autre élément à animer à
+rig dans un niveau pour celui-ci. `Entry Fade Duration` (case cochée) remplace la durée du fondu d'entrée pour l'animation
+seulement ; `Entry Fade Audio` décoché garde le son à plein volume (`FadeIn(…, bFadeAudio = false)`). `UStartState` relance
+alors `FadeIn` avec ces réglages dans la même image que celui de `ABoardHUD::BeginPlay`. Son : entrée `Audio.Game.LevelEntry` de `DA_AudioLibrary`. Autre élément à animer à
 l'entrée (UI, décor) : le lancer depuis `UStartState::TryPlayLevelEntry` et ne faire finir l'état qu'une fois tout terminé.
 
 **Réagir à un changement de niveau** (cacher un widget, couper un son…) : s'abonner à
@@ -185,6 +187,8 @@ des niveaux à son ouverture : après une commande de progression, `LevelFlow.Me
 | 11/12/2026 | Écran de fin = `UMenuScreenWidget`, affiché par `ShowScreen` | Animation d'apparition `ShowAnim` comme les autres écrans |
 | 11/12/2026 | Animation d'entrée : zoom par le champ de vision (FOV) du `ABoardCameraRig`, en même temps que le fondu, entrées bloquées (plateau et caméra) jusqu'à la fin ; jouée par `UStartState` | Choix de l'équipe ; l'état Start était prévu pour l'intro (modèle Hitman GO) |
 | 11/12/2026 | « Nouvelle session » = map cible différente de la map courante, ou premier chargement (`ConsumeLevelEntry`) | Exclut la relance (bouton, défaite) sans cas particulier ; le Play direct en PIE montre l'animation |
+| 11/12/2026 | Durée du fondu d'entrée propre à l'animation (`Entry Fade Duration` sur le rig, case Override) ; relance et menu gardent `Fade Duration` | Choix de l'équipe |
+| 12/12/2026 | Fondu audio de l'animation désactivable (`Entry Fade Audio`, paramètre `bFadeAudio` de `FadeIn`) ; le volume général est remis à 1 quand il est désactivé | Le son d'entrée perdait son début. Le fondu audio agit sur tout le son : pas d'exception par son sans Sound Mix (décision audio du 30/11) |
 
 ## 9. Pièges UE rencontrés
 
