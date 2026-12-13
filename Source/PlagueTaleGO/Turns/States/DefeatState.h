@@ -21,5 +21,8 @@ public:
 private:
 	void RestartLevel();
 
+	// Renverse le pion du joueur (visuel seul, APlayerPawn::PlayDefeatFall), dans le sens de la Créature qui l'attrape
+	void PlayPlayerFall() const;
+
 	FTimerHandle RestartTimer;
 };

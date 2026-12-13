@@ -50,6 +50,13 @@ public:
 	// Le pion se redresse en douceur. Sans effet si une autre source a pris la main entre-temps
 	void StopAspirationLean(const AActor* Source);
 
+	// --- Feedback « défaite » (visuel uniquement, 13/12/2026, demande GP : comme Hitman GO) ---
+
+	// Le pion bascule et tombe à plat dans la direction PushDirection (horizontale : celle de la Créature qui l'attrape),
+	// en pivotant sur le bord de sa base, avec un petit rebond. Coupe l'inclinaison et le va-et-vient ; ensuite plus
+	// aucun feedback ne le bouge. La relance du niveau reste gérée par UDefeatState
+	void PlayDefeatFall(const FVector& PushDirection);
+
 protected:
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -105,6 +112,32 @@ protected:
 		ToolTip = "Speed of the lean trembling."))
 	float AspirationLeanTrembleFrequency = 9.f;
 
+	// Chute de défaite : angle final (90 = à plat), durée de la bascule (accélère comme une pièce qui tombe), rebond
+	UPROPERTY(EditDefaultsOnly, Category = "Board|Feedback", meta = (ClampMin = "0", ClampMax = "120", Units = "Degrees",
+		ToolTip = "Defeat fall: final tilt of the pawn (90 = lying flat). 0 = no fall."))
+	float DefeatFallAngle = 90.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Board|Feedback", meta = (ClampMin = "0.05", Units = "Seconds",
+		ToolTip = "Defeat fall: time to tip over (it accelerates like a falling game piece)."))
+	float DefeatFallDuration = 0.45f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Board|Feedback", meta = (ClampMin = "0", Units = "Seconds",
+		ToolTip = "Defeat fall: delay before tipping over (the creature arrives first)."))
+	float DefeatFallDelay = 0.1f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Board|Feedback", meta = (ClampMin = "0", ClampMax = "30", Units = "Degrees",
+		ToolTip = "Defeat fall: small bounce when the pawn hits the ground (degrees back up). 0 = no bounce."))
+	float DefeatFallBounceAngle = 8.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Board|Feedback", meta = (ClampMin = "0.01", Units = "Seconds",
+		ToolTip = "Defeat fall: duration of the bounce."))
+	float DefeatFallBounceDuration = 0.25f;
+
+	// Distance (cm) entre le pivot du pion (ses pieds) et le bord de sa base sur lequel il bascule
+	UPROPERTY(EditDefaultsOnly, Category = "Board|Feedback", meta = (ClampMin = "0", Units = "Centimeters",
+		ToolTip = "Defeat fall: distance from the pawn's pivot (its feet) to the edge of its base it tips over on."))
+	float DefeatFallPivotOffset = 15.f;
+
 	// Créé en C++ : tous les BP enfants l'ont, sans risque de l'oublier
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "BlueDust")
 	TObjectPtr<UBlueDustTrailComponent> BlueDustTrail;
@@ -128,4 +161,14 @@ private:
 	FVector LeanDirection = FVector::ForwardVector;
 	float LeanEnvelope = 0.f;
 	float LeanElapsed = 0.f;
+
+	// Chute de défaite : position et rotation debout, direction, temps écoulé (délai compris). bFallen reste vrai
+	// après la chute : plus aucun feedback ne touche le pion
+	void TickDefeatFall(float DeltaSeconds);
+	bool bFalling = false;
+	bool bFallen = false;
+	FVector FallBaseLocation = FVector::ZeroVector;
+	FRotator FallBaseRotation = FRotator::ZeroRotator;
+	FVector FallDirection = FVector::ForwardVector;
+	float FallElapsed = 0.f;
 };

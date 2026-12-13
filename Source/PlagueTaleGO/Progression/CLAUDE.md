@@ -18,8 +18,9 @@
   fondu depuis le noir.
 - Un niveau gagné est **sauvegardé** comme terminé. **Déblocage séquentiel** : le niveau N est jouable si N-1 est terminé
   (`IsLevelUnlocked`, lu par le menu).
-- À la **défaite**, pas d'écran de fin : le niveau se **relance seul** après `Defeat Restart Delay` (1,5 s par défaut), puis
-  fondu au noir. Pendant le délai, le bouton Pause est caché (Échap / P refusés) ; **Relancer** reste visible pour passer l'attente.
+- À la **défaite**, pas d'écran de fin : le pion du joueur **tombe** (renversé dans le sens de la Créature, ~0,8 s,
+  `APlayerPawn::PlayDefeatFall`), et le niveau se **relance seul** après `Defeat Restart Delay` (1,5 s par défaut), puis
+  fondu au noir. Garder ce délai plus long que la chute. Pendant le délai, le bouton Pause est caché (Échap / P refusés) ; **Relancer** reste visible pour passer l'attente.
 
 ## 2. Fichiers
 

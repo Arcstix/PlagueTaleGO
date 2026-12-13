@@ -34,7 +34,7 @@ void APlayerPawn::ApplyPlacementSettings(const UBoardPlacementSettings* Settings
 
 void APlayerPawn::PlayRefusedShake(const FVector& TowardLocation)
 {
-	if (IsMoving() || RefusedShakeAmplitude <= 0.f)
+	if (IsMoving() || RefusedShakeAmplitude <= 0.f || bFallen)
 	{
 		return;
 	}
@@ -71,15 +71,82 @@ void APlayerPawn::Tick(float DeltaSeconds)
 
 	TickRefusedShake(DeltaSeconds);
 	TickAspirationLean(DeltaSeconds);
+	TickDefeatFall(DeltaSeconds);
 
 	// ABoardPawn coupe le Tick à la fin d'un déplacement : on le garde tant qu'un effet visuel est en cours
-	SetActorTickEnabled(IsMoving() || bRefusedShaking || bLeaning);
+	SetActorTickEnabled(IsMoving() || bRefusedShaking || bLeaning || bFalling);
+}
+
+void APlayerPawn::PlayDefeatFall(const FVector& PushDirection)
+{
+	if (bFalling || bFallen || DefeatFallAngle <= 0.f)
+	{
+		return;
+	}
+	// Position et rotation debout : sans le va-et-vient ni l'inclinaison d'aspiration en cours
+	StopRefusedShake();
+	FallBaseRotation = bLeaning ? LeanBaseRotation : GetActorRotation();
+	bLeaning = false;
+	LeanTarget = 0.f;
+	SetActorRotation(FallBaseRotation);
+	FallBaseLocation = GetActorLocation();
+
+	FallDirection = PushDirection.GetSafeNormal2D();
+	if (FallDirection.IsNearlyZero())
+	{
+		FallDirection = -GetActorForwardVector().GetSafeNormal2D();   // à défaut : en arrière
+	}
+	FallElapsed = 0.f;
+	bFalling = true;
+	bFallen = true;
+	SetActorTickEnabled(true);
+}
+
+void APlayerPawn::TickDefeatFall(float DeltaSeconds)
+{
+	if (!bFalling)
+	{
+		return;
+	}
+	FallElapsed += DeltaSeconds;
+	const float Time = FallElapsed - DefeatFallDelay;
+	if (Time < 0.f)
+	{
+		return;   // la Créature arrive d'abord
+	}
+
+	// Bascule : angle en t² (accélère comme une pièce qui tombe), puis petit rebond amorti (demi-sinus) en touchant le sol
+	const float Duration = FMath::Max(DefeatFallDuration, 0.05f);
+	float Angle = DefeatFallAngle;
+	if (Time < Duration)
+	{
+		Angle = DefeatFallAngle * FMath::Square(Time / Duration);
+	}
+	else
+	{
+		const float Bounce = (Time - Duration) / FMath::Max(DefeatFallBounceDuration, 0.01f);
+		if (Bounce >= 1.f)
+		{
+			bFalling = false;   // à plat, définitivement (bFallen reste vrai)
+		}
+		else
+		{
+			Angle -= DefeatFallBounceAngle * FMath::Sin(PI * Bounce) * (1.f - Bounce);
+		}
+	}
+
+	// Rotation autour du bord de la base côté chute (comme l'inclinaison d'aspiration : le haut part vers FallDirection).
+	// Pivot hors du centre : la position bouge aussi (rotation de l'acteur autour de ce point)
+	const FVector Axis = FVector::CrossProduct(FVector::UpVector, FallDirection).GetSafeNormal();
+	const FQuat Fall(Axis, FMath::DegreesToRadians(Angle));
+	const FVector Pivot = FallBaseLocation + FallDirection * DefeatFallPivotOffset;
+	SetActorLocationAndRotation(Pivot + Fall.RotateVector(FallBaseLocation - Pivot), Fall * FallBaseRotation.Quaternion());
 }
 
 void APlayerPawn::StartAspirationLean(const AActor* Source, float Strength)
 {
 	Strength = FMath::Clamp(Strength, 0.f, 1.f);
-	if (!Source || AspirationLeanAngle <= 0.f || Strength <= 0.f)
+	if (!Source || AspirationLeanAngle <= 0.f || Strength <= 0.f || bFallen)   // tombé : plus d'inclinaison
 	{
 		return;
 	}
