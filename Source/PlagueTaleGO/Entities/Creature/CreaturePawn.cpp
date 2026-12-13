@@ -389,6 +389,8 @@ void ACreaturePawn::HandlePawnMoved(ABoardPawn* MovedPawn, ABoardNode* FromNode,
 		return;
 	}
 
+	// Filet de sécurité : normalement la tête regarde déjà vers ce pas (FaceNextStep à la fin du pas précédent).
+	// Si le pas réel diffère (chemin de Chase redessiné…), elle s'aligne au départ, pas pendant le déplacement.
 	if (ToNode)
 	{
 		UpdateFacing(FromNode->GetGridCoord(), ToNode->GetGridCoord());
@@ -451,6 +453,12 @@ void ACreaturePawn::StartTurn()
 		{
 			HideUpcomingDetectionZone();   // la détection commence : fin du clignotement
 			FinishDetecting();
+
+			// Détection finie (Patrol ou Chase) : la tête se tourne vers son prochain pas
+			if (IsActive())
+			{
+				FaceNextStep();
+			}
 		}
 		else if (DetectionTurnsLeft == 1)
 		{
@@ -520,7 +528,14 @@ void ACreaturePawn::HandleOwnMoveFinished(ABoardPawn* MovedPawn)
 		return;   // déplacement hors de son tour : rien à enchaîner
 	}
 
-	if (!OnStepFinished(GetCurrentNode()))
+	const bool bContinue = OnStepFinished(GetCurrentNode());
+
+	// Pas terminé (fin de l'animation de déplacement) : la tête se tourne tout de suite vers son prochain pas,
+	// ce tour-ci ou au tour suivant, pour que le joueur puisse l'anticiper. Jamais pendant le déplacement.
+	// Sur un point de détection, elle garde la direction d'arrivée : c'est elle qui oriente la zone en T.
+	FaceNextStep();
+
+	if (!bContinue)
 	{
 		FinishTurn();
 		return;
@@ -552,6 +567,17 @@ const UBlueDustTrailComponent* ACreaturePawn::GetPlayerTrail() const
 // ---------------------------------------------------------------------------
 // Détection
 // ---------------------------------------------------------------------------
+
+void ACreaturePawn::FaceNextStep()
+{
+	// Prochaine case prévue : trajet en Patrol, chemin dessiné en Chase ; rien en Detecting ou au bout du trajet
+	const ABoardNode* Current = GetCurrentNode();
+	const ABoardNode* Next = ChooseNextStep();
+	if (Current && Next)
+	{
+		UpdateFacing(Current->GetGridCoord(), Next->GetGridCoord());
+	}
+}
 
 void ACreaturePawn::UpdateFacing(FIntPoint From, FIntPoint To)
 {

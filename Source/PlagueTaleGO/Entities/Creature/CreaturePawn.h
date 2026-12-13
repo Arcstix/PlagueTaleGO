@@ -290,6 +290,10 @@ private:
 	// Facing = direction du pas From → To (si ce sont deux cases voisines)
 	void UpdateFacing(FIntPoint From, FIntPoint To);
 
+	// Tourne la tête vers la prochaine case prévue (Patrol : trajet, Chase : chemin dessiné).
+	// Ne fait rien en Detecting (la direction d'arrivée oriente la zone) ni s'il n'y a plus de case.
+	void FaceNextStep();
+
 	// Passe en mode Detecting sur Center (seulement depuis un point de détection du trajet)
 	void StartDetecting(ABoardNode* Center);
 
