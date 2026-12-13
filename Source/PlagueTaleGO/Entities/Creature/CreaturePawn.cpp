@@ -224,6 +224,8 @@ void ACreaturePawn::SyncAnimStateWithMode()
 	case ECreatureMode::Chase:
 		SetAnimState(ECreatureAnimState::Chase);
 		break;
+	}
+}
 void ACreaturePawn::UpdateSpawnWarning()
 {
 	if (!PathVisual)
