@@ -79,6 +79,9 @@ public:
 	// Mesh utilisé pour les traits (choisi dans BP_Board), nul si aucun
 	UStaticMesh* GetLinkMesh() const;
 
+	// Néon blanc des liens accessibles au joueur activé (BP_Board > Board|Visuals > Show Reachable Links)
+	bool ShouldShowReachableLinks() const { return bShowReachableLinks; }
+
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
@@ -156,6 +159,12 @@ protected:
 	// Il doit lire PerInstanceCustomData[0] (le code y met 1) et cocher « Used with Instanced Static Meshes ».
 	UPROPERTY(EditDefaultsOnly, Category = "Board|Visuals")
 	TObjectPtr<UMaterialInterface> LinkHighlightMaterial;
+
+	// Néon blanc sur les liens vers les cases où le joueur peut aller (UPlayerMoveState).
+	// Désactivé pour le moment (demande GP, 11/12/2026) : cocher pour le remettre, aucun code à changer
+	UPROPERTY(EditDefaultsOnly, Category = "Board|Visuals", meta = (
+		ToolTip = "Shows the white neon on the links toward the cells the player can move to. Disabled for now."))
+	bool bShowReachableLinks = false;
 
 	// Épaisseur du néon par rapport au trait normal (1.3 = 30 % plus épais, pour le recouvrir)
 	UPROPERTY(EditDefaultsOnly, Category = "Board|Visuals", meta = (ClampMin = "1.0"))

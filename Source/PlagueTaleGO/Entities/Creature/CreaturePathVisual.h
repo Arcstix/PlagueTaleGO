@@ -8,6 +8,7 @@
 #include "CreaturePathVisual.generated.h"
 
 class UInstancedStaticMeshComponent;
+class UMaterialBillboardComponent;
 class UCreatureEntityType;
 class UMaterialInterface;
 class ACreaturePawn;
@@ -43,6 +44,27 @@ public:
 
 	bool IsDetectionZoneShown() const;
 
+	// Signe de danger au-dessus du trou, le tour avant sa réapparition (piloté par ACreaturePawn::UpdateSpawnWarning).
+	// Location = centre du signe, dans le monde. Sans effet si le Data Asset le désactive ou si le matériau manque
+	void ShowSpawnWarning(const FVector& Location);
+	void HideSpawnWarning();
+
+	// Début de la poursuite : les points de détection (cubes et objets du niveau) s'éteignent jusqu'à sa mort
+	void HandleChaseStarted(const ACreaturePawn& Creature);
+
+	// --- Néon rouge du chemin prévu (piloté par ACreaturePawn::RefreshPathLinks) ---
+
+	// Néon sur le trajet de patrouille (spawn → fin), comme au lancement. Sans effet s'il est déjà affiché
+	void ShowPatrolLinks();
+
+	// Éteint tout le néon (Créature morte ou pas encore apparue)
+	void HideLinks();
+
+	// Néon sur le chemin de poursuite seulement : de la tête (Coords[0]) jusqu'au bout du chemin prévu.
+	// Les NowLinkCount premiers liens (ceux de son prochain tour) en rouge, les suivants en rouge orangé.
+	// Remplace le néon affiché avant (patrouille ou ancien chemin)
+	void ShowChaseLinks(const TArray<FIntPoint>& Coords, int32 NowLinkCount);
+
 protected:
 	// Cubes des cases du trajet
 	UPROPERTY(VisibleAnywhere, Category = "Creature")
@@ -56,9 +78,22 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Creature")
 	TObjectPtr<UInstancedStaticMeshComponent> ZoneCubes;
 
+	// Signe d'alerte des cases de la zone de détection : un plan à plat par case (petits traits rouges en arc),
+	// affiché avec la zone mais sans clignoter (le matériau s'anime seul). 13/12/2026, demande GP
+	UPROPERTY(VisibleAnywhere, Category = "Creature")
+	TObjectPtr<UInstancedStaticMeshComponent> ZoneAlertMarks;
+
+	// Signe de danger au-dessus du trou (toujours face à la caméra), le tour avant la réapparition. 13/12/2026, demande GP
+	UPROPERTY(VisibleAnywhere, Category = "Creature")
+	TObjectPtr<UMaterialBillboardComponent> SpawnWarningSign;
+
 	// Néon rouge par-dessus les traits du plateau, le long du trajet (spawn → fin)
 	UPROPERTY(VisibleAnywhere, Category = "Creature")
 	TObjectPtr<UInstancedStaticMeshComponent> PathLinks;
+
+	// Poursuite : néon rouge orangé des liens des tours suivants (copie du matériau de PathLinks, NeonColor changé)
+	UPROPERTY(VisibleAnywhere, Category = "Creature")
+	TObjectPtr<UInstancedStaticMeshComponent> PathLinksLater;
 
 private:
 	// Fin du premier tour de chaque vie de la Créature : les points de détection s'allument.
@@ -87,8 +122,20 @@ private:
 	// Vrai entre une réapparition et le OnTurnFinished diffusé dans le même tour (ignoré)
 	bool bIgnoreNextTurnFinished = false;
 
-	// Ajoute un néon par lien du trajet, à partir des traits du Board
+	// Prépare le néon (mesh, matériau, réglages) et l'affiche sur le trajet de patrouille
 	void BuildPathLinks(const ACreaturePawn& Creature, const ABoard& InBoard);
+
+	// Remplace les néons par un néon par lien entre deux cases consécutives de Coords (traits du Board).
+	// Les NowLinkCount premiers liens vont dans PathLinks (rouge), les suivants dans PathLinksLater (rouge orangé).
+	// INDEX_NONE = tout en rouge (patrouille)
+	void SetLinkPath(const TArray<FIntPoint>& Coords, int32 NowLinkCount = INDEX_NONE);
+
+	// Néon : trajet de patrouille (spawn → Path), réglages lus au Setup, état affiché
+	TArray<FIntPoint> PatrolLinkCoords;
+	float LinkThicknessScale = 1.f;
+	float LinkZOffset = 0.f;
+	bool bLinksEnabled = false;
+	bool bShowingPatrolLinks = false;
 
 	// Clignotement : bascule la visibilité des cubes de la zone
 	void ToggleZoneBlink();
@@ -98,6 +145,11 @@ private:
 	float ZoneCubeWidth = 0.f;
 	float ZoneCubeHeight = 30.f;
 	float ZoneBlinkInterval = 0.4f;
+	// Signe d'alerte : taille du plan (cm, 0 = pas de signe) et hauteur au-dessus de la case
+	float AlertMarkSize = 0.f;
+	float AlertMarkZOffset = 2.f;
+	// Signe de danger prêt (matériau trouvé et élément ajouté au billboard au Setup)
+	bool bSpawnWarningReady = false;
 
 	FTimerHandle ZoneBlinkTimer;
 };

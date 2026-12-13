@@ -4,6 +4,7 @@
 #include "CreaturePathVisual.h"
 #include "CreaturePawn.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/MaterialBillboardComponent.h"
 #include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"
 #include "PlagueTaleGO/PlagueTaleGO.h"
@@ -37,11 +38,35 @@ ACreaturePathVisual::ACreaturePathVisual()
 	ZoneCubes = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("ZoneCubes"));
 	ZoneCubes->SetupAttachment(RootComponent);
 
+	// Plan du moteur (100 × 100 cm, à plat, face vers +Z) : le matériau dessine les traits
+	ZoneAlertMarks = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("ZoneAlertMarks"));
+	ZoneAlertMarks->SetupAttachment(RootComponent);
+	ZoneAlertMarks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ZoneAlertMarks->SetCastShadow(false);
+	ZoneAlertMarks->SetVisibility(false);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneMesh(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	if (PlaneMesh.Succeeded())
+	{
+		ZoneAlertMarks->SetStaticMesh(PlaneMesh.Object);
+	}
+
+	// Material Billboard : un quad toujours tourné vers la caméra, dessiné par son matériau (élément ajouté au Setup)
+	SpawnWarningSign = CreateDefaultSubobject<UMaterialBillboardComponent>(TEXT("SpawnWarningSign"));
+	SpawnWarningSign->SetupAttachment(RootComponent);
+	SpawnWarningSign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SpawnWarningSign->SetCastShadow(false);
+	SpawnWarningSign->SetVisibility(false);
+
 	// Mesh choisi au Setup : le même que les traits du Board
-	PathLinks = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("PathLinks"));
+	PathLinks =CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("PathLinks"));
 	PathLinks->SetupAttachment(RootComponent);
 	PathLinks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	PathLinks->SetCastShadow(false);
+
+	PathLinksLater = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("PathLinksLater"));
+	PathLinksLater->SetupAttachment(RootComponent);
+	PathLinksLater->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	PathLinksLater->SetCastShadow(false);
 
 	// Cube du moteur par défaut (remplaçable dans un BP enfant, sur chaque composant)
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -80,6 +105,46 @@ void ACreaturePathVisual::Setup(ACreaturePawn* InCreature, const ABoard* InBoard
 	ZoneCubeWidth = Board.IsValid() ? Board->CellSize * FMath::Min(Type->PathCubeCellFill, 0.98f) : 0.f;
 	ZoneCubeHeight = Type->DetectionZoneCubeHeight;
 	ZoneBlinkInterval = Type->DetectionZoneBlinkInterval;
+
+	// Signe d'alerte (13/12/2026, demande GP). Matériau par défaut chargé par son chemin (pas besoin de toucher au
+	// Data Asset) ; LOAD_NoWarn : pas d'avertissement s'il n'a pas encore été généré. Pas de matériau = pas de signe
+	AlertMarkSize = 0.f;
+	if (Type->bDetectionAlertMarks)
+	{
+		UMaterialInterface* AlertMaterial = Type->DetectionAlertMaterial ? Type->DetectionAlertMaterial.Get()
+			: LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_DetectionAlertMarks.M_DetectionAlertMarks"), nullptr, LOAD_NoWarn);
+		if (AlertMaterial)
+		{
+			ZoneAlertMarks->SetMaterial(0, AlertMaterial);
+			AlertMarkSize = InBoard->CellSize * Type->DetectionAlertCellFill;
+			AlertMarkZOffset = Type->DetectionAlertZOffset;
+		}
+		else
+		{
+			UE_LOG(LogPlagueTaleGO, Warning, TEXT("[Creature] %s : pas de matériau pour le signe d'alerte (lancer Scripts/Python/create_detection_alert_material.py)."),
+				*GetNameSafe(InCreature));
+		}
+	}
+
+	// Signe de danger avant la réapparition (13/12/2026, demande GP). Même principe : matériau par défaut chargé par son chemin
+	bSpawnWarningReady = false;
+	if (Type->bSpawnWarning && SpawnWarningSign->Elements.IsEmpty())
+	{
+		UMaterialInterface* WarningMaterial = Type->SpawnWarningMaterial ? Type->SpawnWarningMaterial.Get()
+			: LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_SpawnWarningSign.M_SpawnWarningSign"), nullptr, LOAD_NoWarn);
+		if (WarningMaterial)
+		{
+			// Taille en unités du monde (pas en pixels), sans courbe d'opacité ni de taille selon la distance
+			SpawnWarningSign->AddElement(WarningMaterial, /*DistanceToOpacityCurve*/ nullptr, /*bSizeIsInScreenSpace*/ false,
+				Type->SpawnWarningSize, Type->SpawnWarningSize, /*DistanceToSizeCurve*/ nullptr);
+			bSpawnWarningReady = true;
+		}
+		else
+		{
+			UE_LOG(LogPlagueTaleGO, Warning, TEXT("[Creature] %s : pas de matériau pour le signe de danger (lancer Scripts/Python/create_spawn_warning_material.py)."),
+				*GetNameSafe(InCreature));
+		}
+	}
 
 	// Taille d'un cube : toute la case (CellFill), sur la hauteur réglée
 	const float Width = InBoard->CellSize * Type->PathCubeCellFill;
@@ -136,9 +201,22 @@ void ACreaturePathVisual::HandleCreatureTurnFinished(ACreaturePawn* Creature)
 		bIgnoreNextTurnFinished = false;   // tour de réapparition : elle vient seulement d'apparaître
 		return;
 	}
+	// En poursuite, les points restent éteints jusqu'à sa mort (HandleChaseStarted). On reste abonné : sans effet,
+	// puisque la poursuite ne s'arrête qu'à la mort, qui remet tout à zéro
+	if (Creature->GetMode() == ECreatureMode::Chase)
+	{
+		return;
+	}
 	// Une seule fois par vie : on ne réécoute les tours qu'après une mort (HandleCreatureLifeStateChanged)
 	Creature->OnTurnFinished.RemoveDynamic(this, &ACreaturePathVisual::HandleCreatureTurnFinished);
 	SetDetectionPointsLit(*Creature, true);
+}
+
+void ACreaturePathVisual::HandleChaseStarted(const ACreaturePawn& Creature)
+{
+	// Demande GP (11/12/2026) : les points de détection ne servent plus pendant la poursuite, ils s'éteignent.
+	// Ils se rallument à la fin du premier vrai tour de sa vie suivante (même chemin qu'après une mort)
+	SetDetectionPointsLit(Creature, false);
 }
 
 void ACreaturePathVisual::HandleCreatureLifeStateChanged(ACreaturePawn* Creature, ECreatureLifeState NewState)
@@ -184,7 +262,8 @@ void ACreaturePathVisual::SetDetectionPointsLit(const ACreaturePawn& Creature, b
 	const int32 ObjectSlots = SetDetectionPointObjectsGlow(*Type, bLit ? 1.f : 0.f);
 
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s : points de détection %s (%d cube(s), %d objet(s))."),
-		*GetNameSafe(&Creature), bLit ? TEXT("allumés après son premier tour") : TEXT("éteints à sa mort"),
+		*GetNameSafe(&Creature), bLit ? TEXT("allumés après son premier tour")
+			: (Creature.IsActive() ? TEXT("éteints pendant sa poursuite") : TEXT("éteints à sa mort")),
 		DetectionCubes->GetInstanceCount(), ObjectSlots);
 }
 
@@ -249,31 +328,95 @@ void ACreaturePathVisual::BuildPathLinks(const ACreaturePawn& Creature, const AB
 	// Doit être réglé AVANT d'ajouter les instances.
 	PathLinks->SetNumCustomDataFloats(1);
 
+	// Tours suivants de la poursuite (demande GP, 11/12/2026) : même néon, couleur changée sur une copie
+	// dynamique (MID) du matériau : aucun nouvel asset à créer, l'original n'est pas modifié
+	PathLinksLater->SetStaticMesh(LinkMesh);
+	UMaterialInstanceDynamic* LaterMaterial = UMaterialInstanceDynamic::Create(Type->PathLinkMaterial, this);
+	if (LaterMaterial && !Type->ChaseLaterLinkColorParameter.IsNone())
+	{
+		LaterMaterial->SetVectorParameterValue(Type->ChaseLaterLinkColorParameter, Type->ChaseLaterLinkColor);
+	}
+	PathLinksLater->SetMaterial(0, LaterMaterial ? static_cast<UMaterialInterface*>(LaterMaterial) : Type->PathLinkMaterial.Get());
+	PathLinksLater->SetNumCustomDataFloats(1);
+
+	LinkThicknessScale = Type->PathLinkThicknessScale;
+	LinkZOffset = Type->PathLinkZOffset;
+	bLinksEnabled = true;
+
 	// Le trajet part du spawn : spawn → Path[0] → Path[1] → …
-	TArray<FIntPoint> Coords;
+	PatrolLinkCoords.Reset();
 	if (const ABoardNode* Spawn = Creature.GetSpawnNode())
 	{
-		Coords.Add(Spawn->GetGridCoord());
+		PatrolLinkCoords.Add(Spawn->GetGridCoord());
 	}
-	Coords.Append(Creature.GetPath());
+	PatrolLinkCoords.Append(Creature.GetPath());
 
+	bShowingPatrolLinks = false;
+	// Créature pas encore apparue (ou déjà morte) au lancement : pas de néon tant qu'elle n'est pas là
+	if (Creature.IsActive())
+	{
+		ShowPatrolLinks();
+	}
+}
+
+void ACreaturePathVisual::HideLinks()
+{
+	PathLinks->ClearInstances();
+	PathLinks->MarkRenderStateDirty();
+	PathLinksLater->ClearInstances();
+	PathLinksLater->MarkRenderStateDirty();
+	bShowingPatrolLinks = false;
+}
+
+void ACreaturePathVisual::ShowPatrolLinks()
+{
+	if (bShowingPatrolLinks)
+	{
+		return;   // déjà affiché : évite de reconstruire les instances à chaque appel
+	}
+	SetLinkPath(PatrolLinkCoords);
+	bShowingPatrolLinks = true;
+}
+
+void ACreaturePathVisual::ShowChaseLinks(const TArray<FIntPoint>& Coords, int32 NowLinkCount)
+{
+	// Reconstruit à chaque fois : le chemin change pendant la poursuite (recalculé, prolongé, raccourci à chaque pas)
+	SetLinkPath(Coords, FMath::Max(NowLinkCount, 0));
+	bShowingPatrolLinks = false;
+}
+
+void ACreaturePathVisual::SetLinkPath(const TArray<FIntPoint>& Coords, int32 NowLinkCount)
+{
+	const ABoard* InBoard = Board.Get();
+	if (!bLinksEnabled || !InBoard)
+	{
+		return;
+	}
+
+	// SetNumCustomDataFloats (réglé dans BuildPathLinks) est gardé par ClearInstances
+	PathLinks->ClearInstances();
+	PathLinksLater->ClearInstances();
 	for (int32 Index = 0; Index + 1 < Coords.Num(); ++Index)
 	{
 		FTransform Transform;
-		if (!InBoard.GetLinkTransform(Coords[Index], Coords[Index + 1], Transform))
+		if (Coords[Index] == Coords[Index + 1] || !InBoard->GetLinkTransform(Coords[Index], Coords[Index + 1], Transform))
 		{
 			continue;   // pas de trait dessiné entre ces deux cases (signalé par la validation du trajet)
 		}
 
 		// Même trait que le normal, un peu plus épais et plus haut pour le recouvrir
 		const FVector Scale = Transform.GetScale3D();
-		Transform.SetScale3D(FVector(Scale.X, Scale.Y * Type->PathLinkThicknessScale, Scale.Z * Type->PathLinkThicknessScale));
-		Transform.AddToTranslation(FVector(0.f, 0.f, Type->PathLinkZOffset));
+		Transform.SetScale3D(FVector(Scale.X, Scale.Y * LinkThicknessScale, Scale.Z * LinkThicknessScale));
+		Transform.AddToTranslation(FVector(0.f, 0.f, LinkZOffset));
 
-		const int32 Instance = PathLinks->AddInstance(Transform, /*bWorldSpace*/ true);
-		PathLinks->SetCustomDataValue(Instance, 0, 1.f, /*bMarkRenderStateDirty*/ false);
+		// Index = numéro du lien depuis la tête (0 = son prochain pas) : les NowLinkCount premiers = ce tour-ci
+		UInstancedStaticMeshComponent* Target = (NowLinkCount == INDEX_NONE || Index < NowLinkCount)
+			? PathLinks.Get() : PathLinksLater.Get();
+		const int32 Instance = Target->AddInstance(Transform, /*bWorldSpace*/ true);
+		Target->SetCustomDataValue(Instance, 0, 1.f, /*bMarkRenderStateDirty*/ false);
 	}
 	PathLinks->MarkRenderStateDirty();
+	PathLinksLater->MarkRenderStateDirty();
 }
 
 void ACreaturePathVisual::SetPathVisible(bool bVisible)
@@ -281,6 +424,7 @@ void ACreaturePathVisual::SetPathVisible(bool bVisible)
 	PathCubes->SetVisibility(bVisible);
 	DetectionCubes->SetVisibility(bVisible);
 	PathLinks->SetVisibility(bVisible);
+	PathLinksLater->SetVisibility(bVisible);
 }
 
 void ACreaturePathVisual::ShowDetectionZone(const TArray<ABoardNode*>& Nodes)
@@ -300,7 +444,17 @@ void ACreaturePathVisual::ShowDetectionZone(const TArray<ABoardNode*>& Nodes)
 		}
 		const FVector Location = Board->GridToWorld(Node->GetGridCoord()) + FVector(0.f, 0.f, ZoneCubeHeight * 0.5f);
 		ZoneCubes->AddInstance(FTransform(FRotator::ZeroRotator, Location, Scale), /*bWorldSpace*/ true);
+
+		// Signe d'alerte : tourné au hasard pour que les couronnes de traits diffèrent d'une case à l'autre
+		if (AlertMarkSize > 0.f)
+		{
+			const FVector MarkLocation = Board->GridToWorld(Node->GetGridCoord()) + FVector(0.f, 0.f, AlertMarkZOffset);
+			const FVector MarkScale(AlertMarkSize / EngineCubeSize, AlertMarkSize / EngineCubeSize, 1.f);
+			const FRotator MarkRotation(0.f, FMath::FRandRange(0.f, 360.f), 0.f);
+			ZoneAlertMarks->AddInstance(FTransform(MarkRotation, MarkLocation, MarkScale), /*bWorldSpace*/ true);
+		}
 	}
+	ZoneAlertMarks->SetVisibility(ZoneAlertMarks->GetInstanceCount() > 0);
 
 	// Clignote jusqu'à HideDetectionZone (début de la détection)
 	ZoneCubes->SetVisibility(true);
@@ -312,6 +466,23 @@ void ACreaturePathVisual::HideDetectionZone()
 	GetWorldTimerManager().ClearTimer(ZoneBlinkTimer);
 	ZoneCubes->ClearInstances();
 	ZoneCubes->SetVisibility(false);
+	ZoneAlertMarks->ClearInstances();
+	ZoneAlertMarks->SetVisibility(false);
+}
+
+void ACreaturePathVisual::ShowSpawnWarning(const FVector& Location)
+{
+	if (!bSpawnWarningReady)
+	{
+		return;
+	}
+	SpawnWarningSign->SetWorldLocation(Location);
+	SpawnWarningSign->SetVisibility(true);
+}
+
+void ACreaturePathVisual::HideSpawnWarning()
+{
+	SpawnWarningSign->SetVisibility(false);
 }
 
 bool ACreaturePathVisual::IsDetectionZoneShown() const

@@ -5,6 +5,8 @@
 
 #include "CreatureBodyComponent.h"
 #include "CreaturePathVisual.h"
+#include "ChaseDustWisp.h"
+#include "PlayerAspirationGhost.h"
 #include "CreaturePlacementSettings.h"
 #include "PlagueTaleGO/PlagueTaleGO.h"
 #include "PlagueTaleGO/Level/Definitions/CreatureEntityType.h"
@@ -13,6 +15,7 @@
 #include "PlagueTaleGO/Board/BoardSubsystem.h"
 #include "PlagueTaleGO/Entities/Player/APlayerPawn.h"
 #include "PlagueTaleGO/Turns/GameFlowSubsystem.h"
+#include "PlagueTaleGO/Turns/States/EnemyTurnState.h"
 #include "PlagueTaleGO/BlueDust/BlueDustTrailComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -20,6 +23,9 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "GameFramework/PlayerController.h"
+#include "PlagueTaleGO/Camera/BoardCameraRig.h"
+#include "TimerManager.h"
 
 ACreaturePawn::ACreaturePawn()
 {
@@ -79,6 +85,18 @@ void ACreaturePawn::Spawn()
 	SnapToNode(SpawnNode);
 	SetActorHiddenInGame(false);
 	SetLifeState(ECreatureLifeState::Active);
+
+	// Demande GP (11/12/2026) : elle sort du trou → gros tremblement + petit zoom tourné vers elle
+	const UCreatureEntityType* Type = GetCreatureType();
+	const UWorld* World = GetWorld();
+	const APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	if (ABoardCameraRig* Rig = Controller ? Cast<ABoardCameraRig>(Controller->GetViewTarget()) : nullptr)
+	{
+		if (Type && Type->bSpawnCameraPulse)
+		{
+			Rig->PlayPulse(Type->SpawnCameraPulse, GetActorLocation());
+		}
+	}
 
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s réapparaît sur %s."), *GetName(), *GetNameSafe(SpawnNode));
 }
@@ -151,6 +169,7 @@ bool ACreaturePawn::TickRespawn()
 	if (RespawnCountdown > 0)
 	{
 		--RespawnCountdown;
+		UpdateSpawnWarning();   // compte à rebours à 0 : elle sort au prochain tour ennemi, le joueur est prévenu
 		return false;
 	}
 	Spawn();
@@ -164,6 +183,12 @@ void ACreaturePawn::SetLifeState(ECreatureLifeState NewState)
 		return;
 	}
 	LifeState = NewState;
+	// Mort : fin de la poursuite, donc fin du tremblement de la poussière (réapparition : elle repart en Patrol),
+	// et le néon revient sur le trajet de patrouille
+	UpdateDustShake();
+	RefreshPathLinks();
+	UpdateChaseCameraImpact();   // mort : fin de la poursuite, la caméra revient à la normale
+	UpdateSpawnWarning();        // retirée avec un délai de 0 : signe tout de suite ; réapparue ou partie : signe caché
 	OnLifeStateChanged.Broadcast(this, LifeState);
 }
 
@@ -199,6 +224,23 @@ void ACreaturePawn::SyncAnimStateWithMode()
 	case ECreatureMode::Chase:
 		SetAnimState(ECreatureAnimState::Chase);
 		break;
+void ACreaturePawn::UpdateSpawnWarning()
+{
+	if (!PathVisual)
+	{
+		return;
+	}
+	// Remove règle RespawnCountdown AVANT de passer en Waiting : la valeur lue ici est déjà la bonne
+	const UCreatureEntityType* Type = GetCreatureType();
+	const bool bWanted = Type && Type->bSpawnWarning && SpawnNode && LifeState == ECreatureLifeState::Waiting
+		&& RespawnCountdown <= 0 && !IsActorBeingDestroyed();
+	if (bWanted)
+	{
+		PathVisual->ShowSpawnWarning(SpawnNode->GetActorLocation() + FVector(0.f, 0.f, Type->SpawnWarningHeight));
+	}
+	else
+	{
+		PathVisual->HideSpawnWarning();
 	}
 }
 
@@ -365,6 +407,56 @@ void ACreaturePawn::BeginPlay()
 
 	// Enchaîne les pas du tour à la fin de chaque animation
 	OnMoveFinished.AddDynamic(this, &ACreaturePawn::HandleOwnMoveFinished);
+
+	// Fin du tour du joueur (passage au tour ennemi) : les aspirations s'arrêtent (13/12/2026, demande GP)
+	if (UGameFlowSubsystem* GameFlow = GetWorld() ? GetWorld()->GetSubsystem<UGameFlowSubsystem>() : nullptr)
+	{
+		GameFlow->OnStateChanged.AddDynamic(this, &ACreaturePawn::HandleGameFlowStateChanged);
+	}
+}
+
+void ACreaturePawn::HandleGameFlowStateChanged(UGameFlowState* NewState)
+{
+	// OnStateChanged est diffusé AVANT Enter() du nouvel état : on coupe avant que les Créatures rejouent,
+	// donc une nouvelle détection lancée pendant ce tour ennemi n'est pas touchée
+	if (Cast<UEnemyTurnState>(NewState))
+	{
+		StopAspirationsAtTurnEnd();
+	}
+}
+
+void ACreaturePawn::StopAspirationsAtTurnEnd()
+{
+	// Pré-aspiration : salves blanches coupées net (particules comprises), puis timer arrêté
+	for (const TWeakObjectPtr<UNiagaraComponent>& Effect : InhaleAspirationEffects)
+	{
+		if (Effect.IsValid())
+		{
+			Effect->DeactivateImmediate();
+		}
+	}
+	InhaleAspirationEffects.Reset();
+	SetInhaleAspiration(false);
+	// Vignette d'inspiration : fondu de sortie habituel (la vignette de poursuite, même source, n'est pas touchée)
+	SetInhaleVignette(false);
+
+	// Aspiration de la détection : coupée net. On se désabonne d'abord : la fin de l'aspiration est traitée une
+	// seule fois ici (gros tremblement de la poussière et zoom de l'aspiration terminés)
+	for (const TWeakObjectPtr<UNiagaraComponent>& Effect : DetectionEffects)
+	{
+		if (Effect.IsValid())
+		{
+			Effect->OnSystemFinished.RemoveDynamic(this, &ACreaturePawn::HandleDetectionEffectFinished);
+			Effect->DeactivateImmediate();
+		}
+	}
+	DetectionEffects.Reset();
+	if (ActiveDetectionEffects > 0)
+	{
+		ActiveDetectionEffects = 0;
+		UpdateDustShake();
+		UpdateChaseCameraImpact();
+	}
 }
 
 void ACreaturePawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -372,6 +464,23 @@ void ACreaturePawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UBoardSubsystem* Board = GetBoardSubsystem())
 	{
 		Board->OnPawnMoved.RemoveDynamic(this, &ACreaturePawn::HandlePawnMoved);
+	}
+	if (UGameFlowSubsystem* GameFlow = GetWorld() ? GetWorld()->GetSubsystem<UGameFlowSubsystem>() : nullptr)
+	{
+		GameFlow->OnStateChanged.RemoveDynamic(this, &ACreaturePawn::HandleGameFlowStateChanged);
+	}
+	// Créature détruite pendant une aspiration ou une poursuite : la poussière ne doit pas trembler pour toujours.
+	// Plus d'aspiration ni de poursuite : UpdateDustShake retire sa demande (0). En fin de PIE, la trace peut déjà
+	// être partie (pas grave : plus rien à afficher)
+	ActiveDetectionEffects = 0;
+	Mode = ECreatureMode::Patrol;
+	UpdateDustShake();
+	UpdateChaseCameraImpact();
+	SetInhaleVignette(false);
+	SetInhaleAspiration(false);
+	if (PathVisual)
+	{
+		PathVisual->HideSpawnWarning();
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -480,6 +589,7 @@ void ACreaturePawn::StartTurn()
 	if (Mode == ECreatureMode::Chase)
 	{
 		UpdateChasePath();
+		RefreshPathLinks();   // nouveau chemin ou chemin prolongé jusqu'au joueur : néon jusqu'au bout
 	}
 
 	bTakingTurn = true;
@@ -631,6 +741,19 @@ void ACreaturePawn::FinishDetecting()
 		Mode = ECreatureMode::Chase;
 		ChasePath.Reset();
 		UpdateChasePath();
+		RefreshPathLinks();  // le néon quitte le trajet de patrouille et suit le chemin vers le joueur
+		if (PathVisual)
+		{
+			PathVisual->HandleChaseStarted(*this);   // les points de détection s'éteignent jusqu'à sa mort
+		}
+		UpdateChaseCameraImpact();   // tremblement + zoom de la caméra pendant toute la poursuite
+		UpdateDustShake();   // reste GROS tant que l'aspiration dure, puis MOYEN pour toute la poursuite
+		if (bChaseTargetIsPlayer)
+		{
+			UpdatePlayerMark(/*bBurst*/ true);   // le souffle l'a attrapé : son corps se couvre de points bleus
+		}
+		// Double translucide du joueur aspiré : qu'elle ait trouvé le joueur OU une trace (13/12/2026, demande GP)
+		PlayPlayerGhost();
 		return;
 	}
 
@@ -644,6 +767,7 @@ void ACreaturePawn::FinishDetecting()
 
 	// Rien trouvé : elle reprend sa Patrol au tour suivant
 	Mode = ECreatureMode::Patrol;
+	UpdateDustShake();
 }
 
 bool ACreaturePawn::Detect(ABoardNode* Center)
@@ -691,6 +815,8 @@ void ACreaturePawn::ShowUpcomingDetectionZone()
 		// Elle reste immobile pendant le délai : la direction actuelle est celle de la détection
 		PathVisual->ShowDetectionZone(GetDetectionNodes(DetectionCenter));
 	}
+	SetInhaleVignette(true);   // elle prend son souffle : les bords de l'écran foncent
+	SetInhaleAspiration(true); // et aspire déjà un peu, en blanc, autour de sa tête
 }
 
 void ACreaturePawn::HideUpcomingDetectionZone()
@@ -699,10 +825,231 @@ void ACreaturePawn::HideUpcomingDetectionZone()
 	{
 		PathVisual->HideDetectionZone();
 	}
+	SetInhaleVignette(false);
+	SetInhaleAspiration(false);
+}
+
+// ---------------------------------------------------------------------------
+// Souffle (12/12/2026, demande GP, référence A Plague Tale: Resonance) : feedback seul, aucune règle
+// ---------------------------------------------------------------------------
+ABoardCameraRig* ACreaturePawn::GetBoardCameraRig() const
+{
+	// La caméra du plateau est la cible de vue du joueur (ABoardPlayerController::SetupBoardCamera)
+	const UWorld* World = GetWorld();
+	const APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	return Controller ? Cast<ABoardCameraRig>(Controller->GetViewTarget()) : nullptr;
+}
+
+void ACreaturePawn::SetInhaleVignette(bool bOn)
+{
+	const UCreatureEntityType* Type = GetCreatureType();
+	const bool bWanted = bOn && Type && Type->bDetectionInhaleVignette && IsActive() && !IsActorBeingDestroyed();
+	if (bWanted == bInhaleVignetteOn)
+	{
+		return;
+	}
+	ABoardCameraRig* Rig = GetBoardCameraRig();
+	if (!Rig)
+	{
+		bInhaleVignetteOn = false;
+		return;
+	}
+
+	bInhaleVignetteOn = bWanted;
+	if (bWanted)
+	{
+		// Même direction que la vignette de poursuite : du joueur vers elle (sa poussière va être aspirée)
+		const UGameFlowSubsystem* GameFlow = GetWorld()->GetSubsystem<UGameFlowSubsystem>();
+		APlayerPawn* Player = GameFlow ? GameFlow->GetPlayerPawn() : nullptr;
+		Rig->StartVignette(this, Type->DetectionInhaleVignette, Player, this);
+	}
+	else if (!bChaseVignetteOn)
+	{
+		// Même source (this) que la vignette de poursuite : on ne l'arrête pas si la poursuite l'a déjà reprise.
+		// Si la détection lance la poursuite juste après, StartVignette la reprend dans la même image, sans fondu :
+		// ses réglages remplacent ceux de l'inspiration (l'obscurité glisse en douceur, la vague masque le passage)
+		Rig->StopVignette(this);
+	}
+}
+
+void ACreaturePawn::PlayDetectionWave(bool bFoundAnything)
+{
+	const UCreatureEntityType* Type = GetCreatureType();
+	ABoardCameraRig* Rig = GetBoardCameraRig();
+	if (!Type || !Type->bDetectionWave || !Rig)
+	{
+		return;
+	}
+
+	FBoardCameraVignetteWave Wave = Type->DetectionWave;
+	if (!bFoundAnything)
+	{
+		// Aspiration à vide : grise et plus discrète (même règle de couleur que les particules de détection)
+		Wave.ColorA = Type->DetectionWaveEmptyColor;
+		Wave.ColorB = Type->DetectionWaveEmptyColor;
+		Wave.Opacity *= Type->DetectionWaveEmptyScale;
+		Wave.DarkOpacity *= Type->DetectionWaveEmptyScale;
+	}
+	const UGameFlowSubsystem* GameFlow = GetWorld()->GetSubsystem<UGameFlowSubsystem>();
+	APlayerPawn* Player = GameFlow ? GameFlow->GetPlayerPawn() : nullptr;
+	Rig->PlayVignetteWave(Wave, Player, this);
+}
+
+void ACreaturePawn::UpdatePlayerMark(bool bBurst)
+{
+	const UCreatureEntityType* Type = GetCreatureType();
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const bool bWanted = Type && Type->bPlayerMark && IsActive() && Mode == ECreatureMode::Chase
+		&& !IsActorBeingDestroyed() && HasActorBegunPlay();
+	FTimerManager& Timers = World->GetTimerManager();
+
+	if (!bWanted)
+	{
+		// Fin de la poursuite : plus de nouvelles particules, celles en vie finissent leur durée (extinction douce)
+		Timers.ClearTimer(PlayerMarkBurstTimer);
+		if (UNiagaraComponent* Effect = PlayerMarkEffect.Get())
+		{
+			Effect->Deactivate();
+		}
+		PlayerMarkEffect.Reset();
+		return;
+	}
+
+	const UGameFlowSubsystem* GameFlow = World->GetSubsystem<UGameFlowSubsystem>();
+	APlayerPawn* Player = GameFlow ? GameFlow->GetPlayerPawn() : nullptr;
+	if (!Player)
+	{
+		return;
+	}
+
+	UNiagaraComponent* Effect = PlayerMarkEffect.Get();
+	if (!Effect)
+	{
+		// Niagara par défaut chargé par son chemin (pas besoin de toucher au Data Asset) ; LOAD_NoWarn : pas
+		// d'avertissement s'il n'existe pas encore
+		UNiagaraSystem* System = Type->PlayerMarkParticles ? Type->PlayerMarkParticles.Get()
+			: LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/FX/NS_PlayerMarked.NS_PlayerMarked"), nullptr, LOAD_NoWarn);
+		if (!System)
+		{
+			return;
+		}
+		// Attaché au joueur (il le suit), centré sur son corps : boîte englobante de ses meshes visibles.
+		// Les effets (Niagara) sont ignorés : un effet déjà attaché (ex. celui d'une autre Créature) agrandirait la boîte
+		FBox Body(ForceInit);
+		Player->ForEachComponent<UMeshComponent>(/*bIncludeFromChildActors*/ false, [&Body](const UMeshComponent* BodyMesh)
+		{
+			// Pas « Mesh » : masquerait ABoardPawn::Mesh (erreur C4458, traitée comme une erreur par UE)
+			if (BodyMesh->IsVisible())
+			{
+				Body += BodyMesh->Bounds.GetBox();
+			}
+		});
+		if (!Body.IsValid)
+		{
+			Body = FBox::BuildAABB(Player->GetActorLocation(), FVector(25.f, 25.f, 60.f));
+		}
+		USceneComponent* Root = Player->GetRootComponent();
+		if (!Root)
+		{
+			return;
+		}
+		Effect = UNiagaraFunctionLibrary::SpawnSystemAttached(System, Root, NAME_None,
+			Root->GetComponentTransform().InverseTransformPosition(Body.GetCenter()), FRotator::ZeroRotator,
+			EAttachLocation::KeepRelativeOffset, /*bAutoDestroy*/ true, /*bAutoActivate*/ false);
+		if (!Effect)
+		{
+			return;
+		}
+		// Rotation et échelle absolues : la boîte reste alignée monde (BodySize est mesurée en monde) et l'échelle du
+		// mesh du joueur ne rétrécit pas les particules
+		Effect->SetUsingAbsoluteRotation(true);
+		Effect->SetUsingAbsoluteScale(true);
+		Effect->SetWorldRotation(FRotator::ZeroRotator);
+		Effect->SetWorldScale3D(FVector::OneVector);
+		Effect->SetVariableVec3(TEXT("BodySize"), Body.GetSize());
+		Effect->SetVariableLinearColor(TEXT("SparkleColor"), Type->PlayerMarkColor);
+		Effect->SetVariableFloat(TEXT("SparkleRate"), 0.f);
+		Effect->Activate();
+		PlayerMarkEffect = Effect;
+	}
+
+	if (bBurst)
+	{
+		// Bouffée, puis retour au scintillement faible de la poursuite après PlayerMarkBurstTime
+		Effect->SetVariableFloat(TEXT("SparkleRate"), Type->PlayerMarkDetectionRate);
+		Timers.SetTimer(PlayerMarkBurstTimer, this, &ACreaturePawn::HandlePlayerMarkBurstEnd,
+			FMath::Max(Type->PlayerMarkBurstTime, 0.1f), /*bLoop*/ false);
+	}
+	else if (!Timers.IsTimerActive(PlayerMarkBurstTimer))
+	{
+		Effect->SetVariableFloat(TEXT("SparkleRate"), Type->PlayerMarkChaseRate);
+	}
+}
+
+void ACreaturePawn::PlayPlayerGhost()
+{
+	const UCreatureEntityType* Type = GetCreatureType();
+	UWorld* World = GetWorld();
+	if (!Type || !Type->bPlayerGhost || !World)
+	{
+		return;
+	}
+	const UGameFlowSubsystem* GameFlow = World->GetSubsystem<UGameFlowSubsystem>();
+	APlayerPawn* Player = GameFlow ? GameFlow->GetPlayerPawn() : nullptr;
+	if (!Player)
+	{
+		return;
+	}
+
+	// Déjà là (nouvelle détection pendant la poursuite) : simple secousse
+	if (APlayerAspirationGhost* Existing = PlayerGhostActor.Get())
+	{
+		Existing->PlayBurst();
+		return;
+	}
+
+	// Créé sur le joueur ; Setup copie ses meshes. Il reste jusqu'à la fin de la poursuite (UpdatePlayerGhost)
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Params.Owner = this;
+	if (APlayerAspirationGhost* Ghost = World->SpawnActor<APlayerAspirationGhost>(
+		APlayerAspirationGhost::StaticClass(), Player->GetActorTransform(), Params))
+	{
+		Ghost->Setup(Player, this, Type->PlayerGhost);
+		PlayerGhostActor = Ghost;
+	}
+}
+
+void ACreaturePawn::UpdatePlayerGhost()
+{
+	// Le double ne vit que pendant la poursuite : mort, retour en patrouille, destruction → fondu puis destruction
+	const bool bChasing = IsActive() && Mode == ECreatureMode::Chase && !IsActorBeingDestroyed();
+	if (bChasing)
+	{
+		return;
+	}
+	if (APlayerAspirationGhost* Ghost = PlayerGhostActor.Get())
+	{
+		Ghost->StopAndFade();
+	}
+	PlayerGhostActor.Reset();
+}
+
+void ACreaturePawn::HandlePlayerMarkBurstEnd()
+{
+	const UCreatureEntityType* Type = GetCreatureType();
+	if (UNiagaraComponent* Effect = PlayerMarkEffect.Get())
+	{
+		Effect->SetVariableFloat(TEXT("SparkleRate"), Type ? Type->PlayerMarkChaseRate : 0.f);
+	}
 }
 
 void ACreaturePawn::PlayDetectionParticles(const TArray<ABoardNode*>& Zone, const ABoardNode* PlayerNode,
-	const UBlueDustTrailComponent* Trail) const
+	const UBlueDustTrailComponent* Trail)
 {
 	const UCreatureEntityType* Type = GetCreatureType();
 	if (!Type)
@@ -710,7 +1057,33 @@ void ACreaturePawn::PlayDetectionParticles(const TArray<ABoardNode*>& Zone, cons
 		return;
 	}
 
+	// Couleur de toute l'aspiration selon le résultat global de la détection (demande GP, 11/12/2026) :
+	// bleue si le joueur ou une trace est quelque part dans la zone, grise si elle ne trouve rien.
+	// Même test que Detect (joueur dans la zone, ou au moins une trace dans la zone).
+	const bool bFoundAnything = (PlayerNode && Zone.Contains(PlayerNode)) || (Trail && Trail->FindTracesIn(Zone).Num() > 0);
+
+	// Souffle (12/12/2026, demande GP) : vague de grains sur tout l'écran, même couleur que l'aspiration
+	PlayDetectionWave(bFoundAnything);
+
+	UNiagaraSystem* System = bFoundAnything ? Type->DetectionParticlesFound.Get() : Type->DetectionParticlesEmpty.Get();
+	if (!System)
+	{
+		System = Type->DetectionParticlesFound.Get();   // un seul Niagara suffit : la couleur vient du code
+	}
+	if (!System)
+	{
+		return;
+	}
+	const FLinearColor Color = bFoundAnything ? Type->DetectionParticlesFoundColor : Type->DetectionParticlesEmptyColor;
+	// DEBUG (force de l'aspiration) : à repasser en Verbose une fois la feature validée
+	UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s : aspiration %s, force %.2f (%s), %d case(s)."), *GetName(),
+		bFoundAnything ? TEXT("AVEC détection") : TEXT("à vide"),
+		bFoundAnything ? Type->DetectionParticlesFoundStrength : Type->DetectionParticlesEmptyStrength,
+		*Type->DetectionParticlesStrengthParameter.ToString(), Zone.Num());
+
 	const FVector Target = GetActorLocation() + FVector(0.f, 0.f, Type->DetectionParticlesTargetHeight);
+	// Oublie les effets déjà finis (détruits seuls : bAutoDestroy)
+	DetectionEffects.RemoveAll([](const TWeakObjectPtr<UNiagaraComponent>& Effect) { return !Effect.IsValid(); });
 	for (const ABoardNode* Node : Zone)
 	{
 		if (!Node)
@@ -718,23 +1091,83 @@ void ACreaturePawn::PlayDetectionParticles(const TArray<ABoardNode*>& Zone, cons
 			continue;
 		}
 
-		// Joueur ou trace sur la case : effet « poussière bleue ». Sinon : effet gris.
-		const bool bFound = Node == PlayerNode || (Trail && Trail->HasTraceAt(Node));
-		UNiagaraSystem* System = bFound ? Type->DetectionParticlesFound.Get() : Type->DetectionParticlesEmpty.Get();
-		if (!System)
-		{
-			continue;
-		}
-
-		// Créé sans démarrer : la cible doit être connue avant la première image de l'effet
+		// Créé sans démarrer : la cible et la couleur doivent être connues avant la première image de l'effet
 		UNiagaraComponent* Effect = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
 			this, System, Node->GetActorLocation(), FRotator::ZeroRotator, FVector::OneVector,
 			/*bAutoDestroy*/ true, /*bAutoActivate*/ false);
 		if (Effect)
 		{
 			Effect->SetVariablePosition(Type->DetectionParticlesTargetParameter, Target);
+			// Sans effet si le Niagara ne déclare pas ce paramètre User : il garde alors sa propre couleur
+			if (!Type->DetectionParticlesColorParameter.IsNone())
+			{
+				Effect->SetVariableLinearColor(Type->DetectionParticlesColorParameter, Color);
+			}
+			// Force de l'aspiration (demande GP, 11/12/2026) : beaucoup plus forte si elle trouve quelque chose,
+			// un peu plus faible sinon. Le Niagara multiplie sa quantité (et sa vitesse) de particules par cette valeur
+			if (!Type->DetectionParticlesStrengthParameter.IsNone())
+			{
+				Effect->SetVariableFloat(Type->DetectionParticlesStrengthParameter,
+					bFoundAnything ? Type->DetectionParticlesFoundStrength : Type->DetectionParticlesEmptyStrength);
+			}
+			// Gros tremblement seulement si le joueur et/ou sa trace se font aspirer (demande GP, 11/12/2026) :
+			// une aspiration qui ne trouve rien n'est pas comptée. Compté avant Activate : un effet vide pourrait finir tout de suite
+			if (bFoundAnything)
+			{
+				Effect->OnSystemFinished.AddUniqueDynamic(this, &ACreaturePawn::HandleDetectionEffectFinished);
+				++ActiveDetectionEffects;
+			}
+			DetectionEffects.Add(Effect);   // coupé à la fin du tour du joueur (StopAspirationsAtTurnEnd)
 			Effect->Activate();
 		}
+	}
+
+	// Gros tremblement de toute la poussière bleue pendant toute l'aspiration du joueur et/ou de sa trace
+	// (jusqu'à la fin du dernier effet). Aspiration à vide ou aucun effet lancé : pas de gros tremblement.
+	UpdateDustShake();
+}
+
+void ACreaturePawn::HandleDetectionEffectFinished(UNiagaraComponent* Effect)
+{
+	ActiveDetectionEffects = FMath::Max(ActiveDetectionEffects - 1, 0);
+	if (ActiveDetectionEffects == 0)
+	{
+		UpdateDustShake();
+		UpdateChaseCameraImpact();   // fin de l'aspiration : zoom réduit pour le reste de la poursuite
+	}
+}
+
+void ACreaturePawn::UpdateDustShake()
+{
+	// Demande GP (11/12/2026) : toute la poussière bleue du joueur tremble, même hors de la zone.
+	// GROS pendant l'aspiration, MOYEN pendant toute la poursuite, rien dès que la Créature n'est plus active
+	// (mort : la poursuite s'arrête, le tremblement aussi, même si des particules d'aspiration volent encore).
+	const UCreatureEntityType* Type = GetCreatureType();
+	float Amplitude = 0.f;
+	if (Type && IsActive() && !IsActorBeingDestroyed() && HasActorBegunPlay())
+	{
+		if (ActiveDetectionEffects > 0)
+		{
+			Amplitude = Type->DetectionDustShakeAmplitude;
+		}
+		else if (Mode == ECreatureMode::Chase)
+		{
+			Amplitude = Type->ChaseDustShakeAmplitude;
+		}
+	}
+	if (FMath::IsNearlyEqual(Amplitude, RequestedDustShake))
+	{
+		return;
+	}
+	RequestedDustShake = Amplitude;
+
+	// Visuel seulement, par l'API du composant (invariant 11) : il garde la plus forte demande de toutes les Créatures
+	const UWorld* World = GetWorld();
+	const UGameFlowSubsystem* GameFlow = World ? World->GetSubsystem<UGameFlowSubsystem>() : nullptr;
+	const APlayerPawn* Player = GameFlow ? GameFlow->GetPlayerPawn() : nullptr;
+	if (UBlueDustTrailComponent* Trail = Player ? Player->GetBlueDustTrail() : nullptr)
+	{
+		Trail->SetTrailShake(this, Amplitude, Type ? Type->DustShakeBlendTime : 0.f);
 	}
 }
 
@@ -746,6 +1179,11 @@ void ACreaturePawn::FinishTurn()
 	}
 	bTakingTurn = false;
 	StepsLeft = 0;
+	// Fin de son tour en poursuite : les liens de son prochain tour passent au rouge, les suivants restent orangés
+	if (Mode == ECreatureMode::Chase)
+	{
+		RefreshPathLinks();
+	}
 	OnTurnFinished.Broadcast(this);
 }
 
@@ -814,6 +1252,7 @@ bool ACreaturePawn::OnStepFinished(ABoardNode* ReachedNode)
 		{
 			ChasePath.RemoveAt(0);
 		}
+		RefreshPathLinks();   // le lien qu'elle vient de parcourir s'éteint
 		return true;
 	}
 	if (Mode != ECreatureMode::Patrol)
@@ -860,6 +1299,445 @@ void ACreaturePawn::SetChasePath(const TArray<ABoardNode*>& Nodes)
 	{
 		ChasePath.Add(Node);
 	}
+}
+
+void ACreaturePawn::UpdateChaseVignette()
+{
+	// Demande GP (11/12/2026) : vignette de poussière UNIQUEMENT pendant la poursuite (Chase), effacée dès qu'elle s'arrête
+	const UCreatureEntityType* Type = GetCreatureType();
+	const bool bWanted = Type && Type->bShowChaseVignette && IsActive() && Mode == ECreatureMode::Chase
+		&& !IsActorBeingDestroyed();
+	if (bWanted == bChaseVignetteOn)
+	{
+		return;
+	}
+
+	const UWorld* World = GetWorld();
+	const APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	ABoardCameraRig* Rig = Controller ? Cast<ABoardCameraRig>(Controller->GetViewTarget()) : nullptr;
+	if (!Rig)
+	{
+		bChaseVignetteOn = false;
+		return;
+	}
+
+	bChaseVignetteOn = bWanted;
+	if (bWanted)
+	{
+		// Demande GP (12/12/2026) : la vignette montre la poussière du joueur aspirée par la Créature, donc ses grains
+		// filent à l'écran du joueur vers elle (Créature à droite du joueur = grains vers la droite). Le rig relit les deux
+		// positions à chaque image : la direction suit la poursuite
+		const UGameFlowSubsystem* GameFlow = World->GetSubsystem<UGameFlowSubsystem>();
+		APlayerPawn* Player = GameFlow ? GameFlow->GetPlayerPawn() : nullptr;
+		Rig->StartVignette(this, Type->ChaseVignette, Player, this);
+	}
+	else
+	{
+		Rig->StopVignette(this);
+	}
+}
+
+void ACreaturePawn::UpdateChaseAspiration()
+{
+	// Demande GP (11/12/2026) : petite aspiration pendant toute la poursuite, arrêtée uniquement quand elle n'est plus en Chase
+	const UCreatureEntityType* Type = GetCreatureType();
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const bool bWanted = Type && Type->bChaseAspiration && IsActive() && Mode == ECreatureMode::Chase
+		&& !IsActorBeingDestroyed() && HasActorBegunPlay();
+	FTimerManager& Timers = World->GetTimerManager();
+	const bool bRunning = Timers.IsTimerActive(ChaseAspirationTimer);
+	if (bWanted == bRunning)
+	{
+		return;
+	}
+
+	if (bWanted)
+	{
+		// Boucle : une salve tout de suite, puis toutes les ChaseAspirationInterval secondes
+		Timers.SetTimer(ChaseAspirationTimer, this, &ACreaturePawn::PlayChaseAspirationBurst,
+			FMath::Max(Type->ChaseAspirationInterval, 0.1f), /*bLoop*/ true, /*FirstDelay*/ 0.f);
+		return;
+	}
+
+	// Fin de la poursuite : plus de salves, et les particules en vol s'arrêtent d'émettre
+	Timers.ClearTimer(ChaseAspirationTimer);
+	DeactivateMiniAspiration(ChaseAspirationEffects);
+}
+
+void ACreaturePawn::PlayChaseAspirationBurst()
+{
+	const UCreatureEntityType* Type = GetCreatureType();
+	if (!Type || !IsActive() || Mode != ECreatureMode::Chase)
+	{
+		return;
+	}
+	// Bleu de la trace du joueur (demande GP, 12/12/2026 ; avant : gris de l'aspiration à vide)
+	SpawnMiniAspiration(Type->ChaseAspirationColor, ChaseAspirationEffects);
+}
+
+void ACreaturePawn::SetInhaleAspiration(bool bOn)
+{
+	// Demande GP (13/12/2026) : pendant le tour d'alerte, la même petite aspiration que la poursuite, mais blanche
+	const UCreatureEntityType* Type = GetCreatureType();
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const bool bWanted = bOn && Type && Type->bInhaleAspiration && IsActive() && !IsActorBeingDestroyed() && HasActorBegunPlay();
+	FTimerManager& Timers = World->GetTimerManager();
+	if (bWanted == Timers.IsTimerActive(InhaleAspirationTimer))
+	{
+		return;
+	}
+
+	if (bWanted)
+	{
+		// Même rythme que la poursuite : une salve tout de suite, puis toutes les ChaseAspirationInterval secondes
+		Timers.SetTimer(InhaleAspirationTimer, this, &ACreaturePawn::PlayInhaleAspirationBurst,
+			FMath::Max(Type->ChaseAspirationInterval, 0.1f), /*bLoop*/ true, /*FirstDelay*/ 0.f);
+		return;
+	}
+
+	// La détection commence (ou elle meurt) : plus de salves blanches, la grande aspiration prend le relais
+	Timers.ClearTimer(InhaleAspirationTimer);
+	DeactivateMiniAspiration(InhaleAspirationEffects);
+}
+
+void ACreaturePawn::PlayInhaleAspirationBurst()
+{
+	const UCreatureEntityType* Type = GetCreatureType();
+	if (!Type || !IsActive())
+	{
+		return;
+	}
+	SpawnMiniAspiration(Type->InhaleAspirationColor, InhaleAspirationEffects);
+}
+
+void ACreaturePawn::DeactivateMiniAspiration(TArray<TWeakObjectPtr<UNiagaraComponent>>& Effects)
+{
+	for (const TWeakObjectPtr<UNiagaraComponent>& Effect : Effects)
+	{
+		if (Effect.IsValid())
+		{
+			Effect->Deactivate();
+		}
+	}
+	Effects.Reset();
+}
+
+void ACreaturePawn::SpawnMiniAspiration(const FLinearColor& Color, TArray<TWeakObjectPtr<UNiagaraComponent>>& Effects)
+{
+	const UCreatureEntityType* Type = GetCreatureType();
+	const UBoardSubsystem* Board = GetBoardSubsystem();
+	ABoardNode* Head = GetCurrentNode();
+	if (!Type || !Board || !Head)
+	{
+		return;
+	}
+	// Niagara propre aux petites aspirations (13/12/2026 : la vraie détection a maintenant le sien, plus marqué).
+	// Vide = NS_CreatureBreath chargé par son chemin (LOAD_NoWarn : pas d'avertissement s'il n'existe pas), sinon
+	// celui de l'aspiration à vide, sinon celui de la détection. La couleur et la force viennent du code
+	UNiagaraSystem* System = Type->MiniAspirationParticles ? Type->MiniAspirationParticles.Get()
+		: LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/FX/NS_CreatureBreath.NS_CreatureBreath"), nullptr, LOAD_NoWarn);
+	if (!System)
+	{
+		System = Type->DetectionParticlesEmpty ? Type->DetectionParticlesEmpty.Get() : Type->DetectionParticlesFound.Get();
+	}
+	if (!System)
+	{
+		return;
+	}
+
+	// Zone plus courte que la détection : devant, à droite, à gauche de la tête, ChaseAspirationRange cases
+	TArray<ABoardNode*> Zone;
+	for (const EBoardDirection Direction : { Facing, BoardDirection::TurnRight(Facing), BoardDirection::TurnLeft(Facing) })
+	{
+		Zone.Append(Board->GetNodesInDirection(Head, Direction, Type->ChaseAspirationRange, Type->bDetectionStopsAtGap));
+	}
+
+	// Oublie les effets déjà finis (détruits seuls : bAutoDestroy)
+	Effects.RemoveAll([](const TWeakObjectPtr<UNiagaraComponent>& Effect) { return !Effect.IsValid(); });
+
+	// La tête bouge pendant ses pas : cible recalculée à chaque salve
+	const FVector Target = GetActorLocation() + FVector(0.f, 0.f, Type->DetectionParticlesTargetHeight);
+	// Plusieurs effets par case (demande GP, 12/12/2026) : plus de particules sans augmenter la force, qui rend aussi
+	// l'aspiration plus violente dans le Niagara. Chaque copie tire ses propres valeurs au hasard
+	const int32 Copies = FMath::Max(Type->ChaseAspirationEffectsPerCell, 1);
+	// Plus condensée vers elle (demande GP, 13/12/2026) : chaque effet part d'entre la case et la tête (SpawnPull),
+	// et sa zone d'apparition est réduite par l'échelle du composant (Shape Location applique l'échelle du propriétaire)
+	const float SpawnPull = FMath::Clamp(Type->ChaseAspirationSpawnPull, 0.f, 0.9f);
+	const FVector SpawnScale(FMath::Clamp(Type->ChaseAspirationSpread, 0.05f, 1.f));
+	for (const ABoardNode* Node : Zone)
+	{
+		if (!Node)
+		{
+			continue;
+		}
+		const FVector SpawnLocation = FMath::Lerp(Node->GetActorLocation(), GetActorLocation(), SpawnPull);
+		for (int32 Copy = 0; Copy < Copies; ++Copy)
+		{
+			UNiagaraComponent* Effect = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+				this, System, SpawnLocation, FRotator::ZeroRotator, SpawnScale,
+				/*bAutoDestroy*/ true, /*bAutoActivate*/ false);
+			if (!Effect)
+			{
+				continue;
+			}
+			Effect->SetVariablePosition(Type->DetectionParticlesTargetParameter, Target);
+			if (!Type->DetectionParticlesColorParameter.IsNone())
+			{
+				Effect->SetVariableLinearColor(Type->DetectionParticlesColorParameter, Color);
+			}
+			if (!Type->DetectionParticlesStrengthParameter.IsNone())
+			{
+				Effect->SetVariableFloat(Type->DetectionParticlesStrengthParameter, Type->ChaseAspirationStrength);
+			}
+			// Pas compté dans ActiveDetectionEffects : ni gros tremblement de la poussière, ni zoom de l'aspiration
+			Effect->Activate();
+			Effects.Add(Effect);
+		}
+	}
+}
+
+void ACreaturePawn::UpdateChasePlayerDust()
+{
+	// Demande GP (12/12/2026) : pendant toute la poursuite, de la poussière bleue s'échappe du joueur et se fait
+	// aspirer vers la Créature. Arrêtée uniquement quand elle n'est plus en Chase (mort, destruction)
+	const UCreatureEntityType* Type = GetCreatureType();
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const bool bWanted = Type && Type->bChasePlayerDust && IsActive() && Mode == ECreatureMode::Chase
+		&& !IsActorBeingDestroyed() && HasActorBegunPlay();
+	FTimerManager& Timers = World->GetTimerManager();
+	const bool bRunning = Timers.IsTimerActive(ChasePlayerDustTimer);
+	if (bWanted == bRunning)
+	{
+		return;
+	}
+
+	if (bWanted)
+	{
+		// Une salve tout de suite, puis une toutes les Chase Player Dust Interval
+		Timers.SetTimer(ChasePlayerDustTimer, this, &ACreaturePawn::PlayChasePlayerDustBurst,
+			FMath::Max(Type->ChasePlayerDustInterval, 0.03f), /*bLoop*/ true, /*FirstDelay*/ 0.f);
+		return;
+	}
+
+	// Fin de la poursuite : plus de traînées, celles en vol s'effacent en fondu
+	Timers.ClearTimer(ChasePlayerDustTimer);
+	for (const TWeakObjectPtr<AChaseDustWisp>& Wisp : ChasePlayerDustWisps)
+	{
+		if (Wisp.IsValid())
+		{
+			Wisp->Dissipate();
+		}
+	}
+	ChasePlayerDustWisps.Reset();
+}
+
+void ACreaturePawn::PlayChasePlayerDustBurst()
+{
+	const UCreatureEntityType* Type = GetCreatureType();
+	if (!Type || !IsActive() || Mode != ECreatureMode::Chase)
+	{
+		return;
+	}
+	UWorld* World = GetWorld();
+	const UGameFlowSubsystem* GameFlow = World ? World->GetSubsystem<UGameFlowSubsystem>() : nullptr;
+	const APlayerPawn* Player = GameFlow ? GameFlow->GetPlayerPawn() : nullptr;
+	// Niagara de la trace (NS_BlueDust ou une copie) : sans lui, pas d'effet
+	UNiagaraSystem* System = Type->ChasePlayerDustParticles.Get();
+	if (!Player || !System)
+	{
+		return;
+	}
+	ChasePlayerDustWisps.RemoveAll([](const TWeakObjectPtr<AChaseDustWisp>& Item) { return !Item.IsValid(); });
+
+	// Lance une traînée le long d'un chemin (pas compté dans ActiveDetectionEffects : ni gros tremblement, ni zoom)
+	auto LaunchWisp = [&](const TArray<FVector>& Points, const FChaseDustWispMotion& Motion)
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AChaseDustWisp* Wisp = World->SpawnActor<AChaseDustWisp>(AChaseDustWisp::StaticClass(), FTransform(Points[0]), Params);
+		if (Wisp)
+		{
+			Wisp->Launch(System, Type, Points, this, Motion);
+			ChasePlayerDustWisps.Add(Wisp);
+		}
+	};
+
+	// 1) Depuis le joueur : la poussière émane de son corps (point au hasard autour de lui, position actuelle : l'effet
+	//    le suit) et part vers la Créature de case en case, à vitesse constante (pas d'effet d'aspiration)
+	FChaseDustWispMotion PlayerMotion;
+	PlayerMotion.Speed = Type->ChasePlayerDustSpeed;
+	PlayerMotion.Acceleration = 1.f;
+	PlayerMotion.MaxDistance = Type->ChasePlayerDustTravel;
+	PlayerMotion.Density = Type->ChaseDustDensity;   // mêmes grains que la poussière au sol
+	PlayerMotion.Size = Type->ChaseDustSize;
+	const FVector2D Offset = FMath::RandPointInCircle(Type->ChasePlayerDustStartRadius);
+	const FVector PlayerStart = Player->GetActorLocation() + FVector(Offset.X, Offset.Y, Type->ChasePlayerDustHeight);
+	LaunchWisp(BuildChaseDustPath(Player->GetCurrentNode(), PlayerStart, Type->ChasePlayerDustHeight), PlayerMotion);
+
+	// 2) Depuis la poussière au sol : chaque trace a une chance de lâcher une traînée ASPIRÉE jusqu'à la tête
+	//    (lente au départ, happée en arrivant).
+	//    Lecture seule des traces (invariant 11) : elles ne sont pas modifiées
+	const UBlueDustTrailComponent* Trail = GetPlayerTrail();
+	if (!Type->bChaseTrailDust || !Trail)
+	{
+		return;
+	}
+	FChaseDustWispMotion TrailMotion;
+	TrailMotion.FlightTime = Type->ChaseTrailDustFlightTime;
+	const float TraceChance = Type->ChaseTrailDustChance;
+	TrailMotion.Acceleration = Type->ChaseTrailDustAcceleration;
+	TrailMotion.Density = Type->ChaseDustDensity;
+	TrailMotion.Size = Type->ChaseDustSize;
+	for (const FBlueDustTrace& Trace : Trail->GetTraces())
+	{
+		ABoardNode* Node = Trace.Node;
+		if (!Node || FMath::FRand() >= TraceChance)
+		{
+			continue;
+		}
+		// Point au hasard sur le segment de la trace (case → case d'où le joueur est reparti), au ras du sol
+		FVector Start = Node->GetActorLocation();
+		if (const ABoardNode* Exit = Trace.ExitNode)
+		{
+			Start = FMath::Lerp(Start, Exit->GetActorLocation(), FMath::FRand());
+		}
+		Start.Z = Node->GetSurfaceZ() + Type->ChaseTrailDustHeight;
+		LaunchWisp(BuildChaseDustPath(Node, Start, Type->ChaseTrailDustHeight), TrailMotion);
+	}
+}
+
+TArray<FVector> ACreaturePawn::BuildChaseDustPath(ABoardNode* From, const FVector& Start, float Height) const
+{
+	// Chemin de cases du départ à la tête, comme la poursuite (liens, cases bloquées) : la poussière suit les liens
+	// au lieu de couper tout droit. Le dernier point (case de la tête) est remplacé par la tête par AChaseDustWisp
+	TArray<FVector> Points;
+	Points.Add(Start);
+	const UBoardSubsystem* Board = GetBoardSubsystem();
+	ABoardNode* HeadNode = GetCurrentNode();
+	if (Board && From && HeadNode)
+	{
+		for (const ABoardNode* Node : Board->FindPathAStar(From, HeadNode, /*bAvoidOccupied*/ false))
+		{
+			if (Node)
+			{
+				FVector Point = Node->GetActorLocation();
+				Point.Z = Node->GetSurfaceZ() + Height;
+				Points.Add(Point);
+			}
+		}
+	}
+	// Pas de chemin (même case, case isolée) : tout droit vers la tête
+	if (Points.Num() < 2)
+	{
+		Points.Add(GetActorLocation());
+	}
+	return Points;
+}
+
+void ACreaturePawn::UpdateChaseCameraImpact()
+{
+	// Même moments que le tremblement (passage en Chase, mort, destruction) : la vignette et la petite aspiration suivent
+	UpdateChaseVignette();
+	UpdateChaseAspiration();
+	UpdateChasePlayerDust();
+	UpdatePlayerMark();
+	UpdatePlayerGhost();
+
+	// Demande GP (11/12/2026) : léger tremblement + zoom pendant TOUTE la poursuite, arrêtés dès qu'elle n'est plus
+	// en Chase (mort, destruction). Le rig gère le retour en douceur (BlendOutTime)
+	const UCreatureEntityType* Type = GetCreatureType();
+	const bool bWanted = Type && Type->bChaseCameraImpact && IsActive() && Mode == ECreatureMode::Chase
+		&& !IsActorBeingDestroyed();
+	// Zoom plus fort pendant l'aspiration, réduit ensuite pour le reste de la poursuite (demande GP, 11/12/2026)
+	const bool bDuringDetection = ActiveDetectionEffects > 0;
+	if (bWanted == bChaseCameraImpactOn && (!bWanted || bDuringDetection == bChaseCameraDuringDetection))
+	{
+		return;
+	}
+	bChaseCameraDuringDetection = bDuringDetection;
+
+	// La caméra du plateau est la cible de vue du joueur (ABoardPlayerController::SetupBoardCamera).
+	// La Créature ne fait que demander l'effet : le rig le joue par-dessus sa pose, sans gêner le comportement
+	const UWorld* World = GetWorld();
+	const APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	ABoardCameraRig* Rig = Controller ? Cast<ABoardCameraRig>(Controller->GetViewTarget()) : nullptr;
+	if (!Rig)
+	{
+		bChaseCameraImpactOn = false;
+		return;
+	}
+
+	bChaseCameraImpactOn = bWanted;
+	if (bWanted)
+	{
+		// Déjà en cours : le rig fait glisser le zoom vers la nouvelle valeur, sans relancer l'effet
+		FBoardCameraImpact Impact = Type->ChaseCameraImpact;
+		if (bDuringDetection)
+		{
+			// Demande GP (12/12/2026) : l'écran tremble bien plus fort au moment où l'on se fait détecter
+			Impact.ShakeAmplitude = Type->ChaseCameraShakeDuringDetection;
+		}
+		else
+		{
+			Impact.ZoomFOV = Type->ChaseCameraZoomAfterDetection;
+		}
+		Rig->StartImpact(this, Impact);
+	}
+	else
+	{
+		Rig->StopImpact(this);
+	}
+}
+
+void ACreaturePawn::RefreshPathLinks()
+{
+	if (!PathVisual)
+	{
+		return;
+	}
+	// Demande GP (11/12/2026) : morte, plus aucun néon ; il réapparaît (trajet de patrouille) à sa réapparition
+	if (!IsActive())
+	{
+		PathVisual->HideLinks();
+		return;
+	}
+	// En poursuite, le néon ne montre que le chemin prévu devant elle ; sinon, le trajet de patrouille
+	if (Mode != ECreatureMode::Chase)
+	{
+		PathVisual->ShowPatrolLinks();
+		return;
+	}
+
+	TArray<FIntPoint> Coords;
+	Coords.Reserve(ChasePath.Num() + 1);
+	if (const ABoardNode* Head = GetCurrentNode())
+	{
+		Coords.Add(Head->GetGridCoord());
+	}
+	for (const TObjectPtr<ABoardNode>& Node : ChasePath)
+	{
+		if (Node)
+		{
+			Coords.Add(Node->GetGridCoord());
+		}
+	}
+	// Demande GP (11/12/2026) : rouge = les liens qu'elle va parcourir à son (prochain) tour, rouge orangé = les tours d'après.
+	// Pendant son tour : les pas qui lui restent (les liens orangés ne passent pas au rouge en cours de route) ;
+	// hors de son tour : sa vitesse de poursuite. FinishTurn rappelle cette fonction : les couleurs glissent d'un tour
+	const int32 NowLinkCount = bTakingTurn ? StepsLeft : GetStepsThisTurn();
+	PathVisual->ShowChaseLinks(Coords, NowLinkCount);
 }
 
 void ACreaturePawn::UpdateChasePath()

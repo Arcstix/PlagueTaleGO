@@ -115,7 +115,18 @@ void ABoardPlayerController::HandleSelectStarted()
 			*GetNameSafe(Node), bAccepted ? TEXT("acceptée") : TEXT("refusée"));
 		return;
 	}
-	
+
+	// Case non jouable pendant le tour du joueur : l'intention est quand même soumise, pour que l'état
+	// courant puisse réagir au refus (PlayerMove : va-et-vient du pion, demande GP 11/12/2026).
+	// Elle sera refusée : on continue vers le glisser caméra comme avant
+	if (GameFlow && Node && GameFlow->CanPlayerAct())
+	{
+		FPlayerIntent Intent;
+		Intent.Type = EPlayerIntentType::SelectNode;
+		Intent.TargetNode = Node;
+		GameFlow->SubmitPlayerIntent(Intent);
+	}
+
 	// Partout ailleurs (décor, case non jouable, tour ennemi…) : glisser caméra
 	if (CameraRig)
 	{

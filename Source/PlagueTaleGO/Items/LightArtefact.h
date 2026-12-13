@@ -5,6 +5,8 @@
 #include "CoreMinimal.h"
 #include "BoardItem.h"
 #include "PlagueTaleGO/Board/BoardHighlightType.h"
+#include "LightArtefactFlash.h"   // FLightArtefactFlashSettings : struct en UPROPERTY, doit être connue (pas de déclaration anticipée)
+#include "LightArtefactBeam.h"    // FLightArtefactBeamSettings : idem
 #include "LightArtefact.generated.h"
 
 /**
@@ -39,6 +41,11 @@ public:
 	virtual float PlayFeedback(const FBoardItemUseContext& Context, const TArray<ABoardNode*>& AffectedNodes) override;
 	virtual void StopFeedback(const TArray<ABoardNode*>& AffectedNodes) override;
 
+	// Aperçu du choix : un rayon lumineux doux par direction possible, à la place des cases jaunes (demande GP, 11/12/2026)
+	virtual void ShowDirectionPreview(const FBoardItemUseContext& Context, const TArray<FBoardDirectionOption>& Options) override;
+	virtual void SetPreviewHoveredOption(const TArray<FBoardDirectionOption>& Options, int32 PreviousIndex, int32 NewIndex) override;
+	virtual void HideDirectionPreview(const TArray<FBoardDirectionOption>& Options) override;
+
 protected:
 	// Portée de secours, seulement si l'objet ne vient pas d'un Data Asset.
 	// En jeu, la portée se règle dans le Data Asset (UBoardItemType : Range / Unlimited Range).
@@ -58,4 +65,37 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Item|Feedback", meta = (
 		ToolTip = "Light fade played on the lit cells once the artefact is used."))
 	FBoardHighlightFade LightFade;
+
+	// Flash photo : un spot au-dessus du joueur, tiré vers la direction choisie (demande GP, 11/12/2026)
+	UPROPERTY(EditDefaultsOnly, Category = "Item|Feedback", meta = (
+		ToolTip = "Plays a camera-flash-like spot light from the player toward the chosen direction."))
+	bool bPlayFlash = true;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Item|Feedback", meta = (EditCondition = "bPlayFlash",
+		ToolTip = "Settings of the camera flash."))
+	FLightArtefactFlashSettings Flash;
+
+	// Aperçu avant l'utilisation : rayons lumineux doux. Décoché = cases colorées comme les autres objets
+	UPROPERTY(EditDefaultsOnly, Category = "Item|Preview", meta = (
+		ToolTip = "While the player chooses a direction, shows a soft light beam per possible direction instead of coloring the cells."))
+	bool bPreviewBeams = true;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Item|Preview", meta = (EditCondition = "bPreviewBeams",
+		ToolTip = "Settings of the preview beams."))
+	FLightArtefactBeamSettings PreviewBeam;
+
+private:
+	// Rayons affichés, un par option (même ordre que les options ; nullptr si le rayon n'a pas pu être créé)
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<ALightArtefactBeam>> PreviewBeams;
+
+	// Cercle de lumière autour du joueur, d'où partent les cônes (PreviewBeam > Show Circle)
+	UPROPERTY(Transient)
+	TObjectPtr<ALightArtefactBeam> PreviewCircle;
+
+	// Vrai si l'aperçu affiché est celui de la base (cases colorées) : HideDirectionPreview doit l'enlever pareil
+	bool bShowingBasePreview = false;
+
+	// Lance le flash depuis la case du joueur vers les cases éclairées (ou la direction choisie si aucune)
+	void PlayFlash(const FBoardItemUseContext& Context, const TArray<ABoardNode*>& AffectedNodes) const;
 };

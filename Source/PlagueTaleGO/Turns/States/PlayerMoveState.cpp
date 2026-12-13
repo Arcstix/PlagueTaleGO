@@ -47,13 +47,21 @@ bool UPlayerMoveState::HandleIntent(const FPlayerIntent& Intent)
 		return false;
 	}
 
+	// Le pion doit être exactement sur sa case avant de partir (BeginMove part de la position actuelle)
+	Player->StopRefusedShake();
+
 	const EMoveResult Result = Player->RequestMove(Intent.TargetNode);
 	UE_LOG(LogPlagueTaleGO, Verbose, TEXT("[PlayerMove] %s -> %s"),
 		*GetNameSafe(Intent.TargetNode), *UEnum::GetValueAsString(Result));
 
 	if (Result != EMoveResult::Accepted)
 	{
-		return false;   // case non voisine, occupée, bloquée…
+		// Case non voisine, sans lien, occupée, bloquée… : le pion fait un va-et-vient vers elle (demande GP, 11/12/2026)
+		if (Intent.TargetNode && Result != EMoveResult::AlreadyMoving)
+		{
+			Player->PlayRefusedShake(Intent.TargetNode->GetActorLocation());
+		}
+		return false;
 	}
 
 	bMoveInProgress = true;   // on attend la fin de l'animation
@@ -73,6 +81,12 @@ void UPlayerMoveState::ShowReachableLinks() const
 	}
 
 	Board->ClearLinkHighlights();
+
+	// Néon blanc désactivé pour le moment (BP_Board > Show Reachable Links)
+	if (!Board->ShouldShowReachableLinks())
+	{
+		return;
+	}
 
 	// Les 4 voisines orthogonales. On réutilise CanMovePawn : un lien s'allume exactement
 	// quand la case est cliquable (même règle que IsNodeSelectable), sans dupliquer la logique.

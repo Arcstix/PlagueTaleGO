@@ -2,6 +2,7 @@
 
 #include "Components/SceneComponent.h"
 #include "NiagaraComponent.h"
+#include "PlagueTaleGO/PlagueTaleGO.h"
 #include "PlagueTaleGO/Board/BoardNode.h"
 #include "PlagueTaleGO/Entities/ABoardPawn.h"
 
@@ -33,9 +34,20 @@ void ABlueDustVisual::BeginSegment(const FBlueDustTrace& Trace, ABoardPawn* InOw
 		return;
 	}
 
-	const FVector Height(0.f, 0.f, TrailHeight);
-	StartAnchor = Trace.Node->GetActorLocation() + Height;
-	ExitAnchor = Trace.ExitNode ? Trace.ExitNode->GetActorLocation() + Height : StartAnchor;
+	// Posée SUR les cases (demande GP, 11/12/2026) : TrailHeight compte depuis le dessus du mesh des cases,
+	// pas depuis leur origine (sinon la trace passe dans le mesh). Même hauteur aux deux bouts : le segment
+	// reste horizontal (la boîte d'apparition est fine en Z), à la hauteur de la plus haute des deux cases
+	float SurfaceZ = Trace.Node->GetSurfaceZ();
+	if (Trace.ExitNode)
+	{
+		SurfaceZ = FMath::Max(SurfaceZ, Trace.ExitNode->GetSurfaceZ());
+	}
+	const float TrailZ = SurfaceZ + TrailHeight;
+
+	StartAnchor = Trace.Node->GetActorLocation();
+	StartAnchor.Z = TrailZ;
+	ExitAnchor = Trace.ExitNode ? Trace.ExitNode->GetActorLocation() : StartAnchor;
+	ExitAnchor.Z = TrailZ;
 
 	// Longueur nulle au départ : la fin va suivre le propriétaire
 	CurrentStart = StartAnchor;
@@ -49,6 +61,7 @@ void ABlueDustVisual::BeginSegment(const FBlueDustTrace& Trace, ABoardPawn* InOw
 	{
 		Effect->Activate(true);
 	}
+	PushDensity();   // trace neuve : pleine densité jusqu'à ce que le composant envoie son âge
 	PushParameters();
 	SetActorTickEnabled(true);
 
@@ -89,6 +102,52 @@ void ABlueDustVisual::SetLifetimeRatio(float Ratio)
 	{
 		Effect->SetVariableFloat(LifetimeRatioParameter, LifetimeRatio);
 	}
+}
+
+void ABlueDustVisual::SetProximityRatio(float Ratio)
+{
+	ProximityRatio = FMath::Clamp(Ratio, 0.f, 1.f);
+	PushDensity();
+}
+
+void ABlueDustVisual::PushDensity()
+{
+	if (!Effect)
+	{
+		return;
+	}
+	// ProximityRatio = 1 juste derrière le joueur (N-1), 0 pour la plus ancienne. Densité = de OldestDensity
+	// (vieille trace) à 1 (trace neuve). Les particules déjà émises ne changent pas : la nouvelle densité
+	// s'installe en une vie de particule
+	// Même courbe pour la taille : plus loin du joueur = moins de particules ET plus petites
+	const float Curve = FMath::Pow(ProximityRatio, DensityFalloff);
+	const float Density = FMath::Lerp(OldestDensity, 1.f, Curve);
+	const float Size = FMath::Lerp(OldestSize, 1.f, Curve);
+	// DEBUG (densité de la poussière) : à repasser en Verbose une fois la feature validée
+	UE_LOG(LogPlagueTaleGO, Log, TEXT("[BlueDust] %s : densité %.2f, taille %.2f (proximité %.2f)."), *GetName(), Density, Size, ProximityRatio);
+	if (!DensityParameter.IsNone())
+	{
+		Effect->SetVariableFloat(DensityParameter, Density);
+	}
+	if (!SizeParameter.IsNone())
+	{
+		Effect->SetVariableFloat(SizeParameter, Size);
+	}
+}
+
+void ABlueDustVisual::SetShake(float Amplitude, float BlendTime)
+{
+	Amplitude = FMath::Max(Amplitude, 0.f);
+	if (FMath::IsNearlyEqual(Amplitude, ShakeTarget))
+	{
+		return;
+	}
+	ShakeFrom = ShakeCurrent;
+	ShakeTarget = Amplitude;
+	ShakeBlendDuration = FMath::Max(BlendTime, 0.f);
+	ShakeBlendElapsed = 0.f;
+	bShakeBlending = true;
+	SetActorTickEnabled(true);   // au moins un Tick pour envoyer la nouvelle valeur au Niagara
 }
 
 // ---------------------------------------------------------------------------
@@ -154,9 +213,22 @@ void ABlueDustVisual::Tick(float DeltaSeconds)
 		break;
 	}
 
-	PushParameters();
+	if (bShakeBlending)
+	{
+		ShakeBlendElapsed += DeltaSeconds;
+		const float BlendAlpha = ShakeBlendDuration > KINDA_SMALL_NUMBER ? FMath::Clamp(ShakeBlendElapsed / ShakeBlendDuration, 0.f, 1.f) : 1.f;
+		ShakeCurrent = FMath::Lerp(ShakeFrom, ShakeTarget, BlendAlpha);
+		if (BlendAlpha >= 1.f)
+		{
+			ShakeCurrent = ShakeTarget;
+			bShakeBlending = false;
+		}
+	}
 
-	if (Phase == EPhase::Idle || Phase == EPhase::Inactive)
+	PushParameters();   // envoie aussi l'amplitude du tremblement
+
+	// Segment complet et transition du tremblement finie : le Niagara garde la dernière valeur envoyée, plus besoin du Tick
+	if ((Phase == EPhase::Idle || Phase == EPhase::Inactive) && !bShakeBlending)
 	{
 		SetActorTickEnabled(false);
 	}
@@ -232,5 +304,9 @@ void ABlueDustVisual::PushParameters()
 	if (!AlphaParameter.IsNone())
 	{
 		Effect->SetVariableFloat(AlphaParameter, Alpha);
+	}
+	if (!ShakeParameter.IsNone())
+	{
+		Effect->SetVariableFloat(ShakeParameter, ShakeCurrent);
 	}
 }

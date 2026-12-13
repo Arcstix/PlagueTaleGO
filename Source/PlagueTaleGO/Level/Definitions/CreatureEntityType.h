@@ -4,6 +4,8 @@
 
 #include "CoreMinimal.h"
 #include "BoardEntityType.h"
+#include "PlagueTaleGO/Camera/BoardCameraTypes.h"   // FBoardCameraImpact : struct en UPROPERTY, doit être connue
+#include "PlagueTaleGO/Entities/Creature/PlayerAspirationGhost.h"   // FPlayerAspirationGhostSettings (idem)
 #include "CreatureEntityType.generated.h"
 
 class UStaticMesh;
@@ -160,6 +162,17 @@ class PLAGUETALEGO_API UCreatureEntityType : public UBoardEntityType
 		ClampMin = "0", Units = "Centimeters", ToolTip = "Height of the path neon above the normal link. Keep it below the player neon (0.5 cm)."))
 	float PathLinkZOffset = 0.25f;
 
+	// Poursuite (demande GP, 11/12/2026) : les liens de son prochain tour restent rouges (Path Link Material),
+	// ceux des tours suivants prennent cette couleur. Mis à jour à la fin de chacun de ses tours
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Chase: color of the links the creature will walk in later turns (the links of its next turn stay red). Applied to a copy of Path Link Material."))
+	FLinearColor ChaseLaterLinkColor = FLinearColor(1.f, 0.3f, 0.02f);
+
+	// Paramètre couleur du matériau néon que le code change pour les liens des tours suivants
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Vector parameter of Path Link Material set to Chase Later Link Color for the later-turn links. None = same color as the red links."))
+	FName ChaseLaterLinkColorParameter = TEXT("NeonColor");
+
 	// Matériau des cubes de la zone de détection (rouge transparent)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
 		ToolTip = "Material of the detection zone cubes (translucent red), shown during the player's turn before a detection."))
@@ -177,15 +190,60 @@ class PLAGUETALEGO_API UCreatureEntityType : public UBoardEntityType
 		ToolTip = "How long the zone cubes stay visible, then hidden, while blinking."))
 	float DetectionZoneBlinkInterval = 0.4f;
 
-	// Particules d'une case de la zone où se trouve le joueur ou une trace de poussière bleue (même aspect que la poussière bleue).
-	// Contrat : paramètre User « TargetPosition » de type Position (voir DetectionParticlesTargetParameter).
+	// Signe d'alerte (13/12/2026, demande GP) : couronne de petits traits rouges en arc autour de chaque case de la
+	// prochaine détection, pendant le tour où la zone est affichée. Un plan à plat par case, dessiné par le matériau
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
-		ToolTip = "Niagara system spawned on a zone cell holding the player or a blue dust trace (same look as the blue dust). Its particles travel to the User parameter below (type Position)."))
+		ToolTip = "Alert sign: a ring of small red arc strokes around each cell of the upcoming detection, while the detection zone is shown."))
+	bool bDetectionAlertMarks = true;
+
+	// Matériau du signe (plan à plat, UV centrées). Vide = /Game/Materials/M_DetectionAlertMarks, chargé par son chemin
+	// (généré par Scripts/Python/create_detection_alert_material.py)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bDetectionAlertMarks",
+		ToolTip = "Material of the alert sign (flat plane, centered UVs). Empty = /Game/Materials/M_DetectionAlertMarks."))
+	TObjectPtr<UMaterialInterface> DetectionAlertMaterial;
+
+	// Taille du plan du signe, en part de la taille d'une case (1 = une case)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bDetectionAlertMarks",
+		ClampMin = "0.1", ClampMax = "2", ToolTip = "Size of the alert sign plane, as a fraction of the cell size (1 = one cell)."))
+	float DetectionAlertCellFill = 0.8f;
+
+	// Hauteur du signe au-dessus de la case (cm)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bDetectionAlertMarks",
+		Units = "Centimeters", ToolTip = "Height of the alert sign above the cell."))
+	float DetectionAlertZOffset = 2.f;
+
+	// Signe de danger au-dessus de son trou pendant le tour qui précède sa réapparition (13/12/2026, demande GP ;
+	// signe provisoire). Toujours face à la caméra (Material Billboard)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Danger sign above the spawn hole during the turn before the creature respawns (always faces the camera)."))
+	bool bSpawnWarning = true;
+
+	// Matériau du signe. Vide = /Game/Materials/M_SpawnWarningSign, chargé par son chemin
+	// (généré par Scripts/Python/create_spawn_warning_material.py)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bSpawnWarning",
+		ToolTip = "Material of the danger sign (billboard UVs). Empty = /Game/Materials/M_SpawnWarningSign."))
+	TObjectPtr<UMaterialInterface> SpawnWarningMaterial;
+
+	// Taille du signe dans le monde (cm)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bSpawnWarning",
+		ClampMin = "1", Units = "Centimeters", ToolTip = "Size of the danger sign in the world."))
+	float SpawnWarningSize = 70.f;
+
+	// Hauteur du centre du signe au-dessus de la case du trou (cm)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bSpawnWarning",
+		Units = "Centimeters", ToolTip = "Height of the danger sign center above the spawn cell."))
+	float SpawnWarningHeight = 150.f;
+
+	// Particules de toutes les cases de la zone quand la détection trouve le joueur ou une trace de poussière bleue.
+	// Contrat : paramètre User « TargetPosition » de type Position (voir DetectionParticlesTargetParameter),
+	// et paramètre User « ParticleColor » de type Linear Color (voir DetectionParticlesColorParameter).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Niagara system spawned on every zone cell when the detection finds the player or a blue dust trace. Its particles travel to the Target Parameter (type Position) and take the Color Parameter (type Linear Color)."))
 	TObjectPtr<UNiagaraSystem> DetectionParticlesFound;
 
-	// Particules d'une case vide de la zone (grises). Même contrat.
+	// Particules de toutes les cases de la zone quand la détection ne trouve rien. Même contrat. Vide = DetectionParticlesFound
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
-		ToolTip = "Niagara system spawned on an empty zone cell (grey particles). Same contract as above."))
+		ToolTip = "Niagara system spawned on every zone cell when the detection finds nothing. Same contract as above. Empty = Detection Particles Found is used (with the empty color)."))
 	TObjectPtr<UNiagaraSystem> DetectionParticlesEmpty;
 
 	// Nom du paramètre User (type Position) qui reçoit la position de la Créature
@@ -197,4 +255,341 @@ class PLAGUETALEGO_API UCreatureEntityType : public UBoardEntityType
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
 		Units = "Centimeters", ToolTip = "Height above the creature that the particles travel to."))
 	float DetectionParticlesTargetHeight = 50.f;
+
+	// Nom du paramètre User (type Linear Color) qui reçoit la couleur de l'aspiration. Le Niagara doit le déclarer et
+	// le brancher sur la couleur des particules (Initialize Particle > Color). None = couleur du Niagara inchangée.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Name of the User parameter (type Linear Color, without 'User.') that receives the color of the detection particles. The Niagara systems must declare it and bind it to the particle color. None = the Niagara color is kept."))
+	FName DetectionParticlesColorParameter = TEXT("ParticleColor");
+
+	// Couleur de toute l'aspiration quand la détection trouve le joueur ou une trace (bleu de la poussière bleue)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Color of all the detection particles when the detection finds the player or a blue dust trace."))
+	FLinearColor DetectionParticlesFoundColor = FLinearColor(0.1f, 0.45f, 1.f, 1.f);
+
+	// Couleur de toute l'aspiration quand la détection ne trouve rien (gris)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Color of all the detection particles when the detection finds nothing."))
+	FLinearColor DetectionParticlesEmptyColor = FLinearColor(0.35f, 0.35f, 0.35f, 1.f);
+
+	// Force de l'aspiration (demande GP, 11/12/2026) : un multiplicateur envoyé au Niagara, à brancher sur la quantité
+	// de particules (Spawn Rate / Spawn Burst) et, si on veut, leur vitesse. Beaucoup plus fort quand elle trouve
+	// le joueur ou une trace, un peu plus faible quand elle ne trouve rien
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Niagara User parameter (Float) receiving the aspiration strength. Multiply the particle count (Spawn Rate / Spawn Burst) and optionally the speed by it. None = not sent."))
+	FName DetectionParticlesStrengthParameter = TEXT("AspirationStrength");
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ClampMin = "0", ToolTip = "Aspiration strength when the player or a trace is detected (much stronger)."))
+	float DetectionParticlesFoundStrength = 6.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ClampMin = "0", ToolTip = "Aspiration strength when nothing is detected (a bit weaker)."))
+	float DetectionParticlesEmptyStrength = 0.25f;
+
+	// Petite aspiration continue pendant toute la poursuite (demande GP, 11/12/2026) : inspirée de l'aspiration à vide
+	// (même Niagara ; couleur : Chase Aspiration Color, bleu de la trace depuis le 12/12/2026), mais bien plus faible et sur une zone plus courte, relancée à intervalle
+	// régulier autour de la tête. S'arrête uniquement quand elle n'est plus en Chase (mort, destruction)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Small continuous aspiration around the head for the whole chase (like the empty detection aspiration, much weaker and shorter). Stops only when the creature stops chasing."))
+	bool bChaseAspiration = true;
+
+	// Distance de la zone (en cases) devant, à droite et à gauche de la tête, comme la détection mais plus courte
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChaseAspiration",
+		ClampMin = "1", ToolTip = "Distance in cells (front, right, left of the head, like detection) of the chase aspiration. Keep it below Detection Range."))
+	int32 ChaseAspirationRange = 1;
+
+	// Force envoyée au Niagara (AspirationStrength) : bien plus faible que l'aspiration à vide (0,25)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChaseAspiration",
+		ClampMin = "0", ToolTip = "Aspiration strength sent to the Niagara during the chase. Much weaker than the empty detection aspiration."))
+	float ChaseAspirationStrength = 0.06f;   // 0,08 avant le 12/12/2026 : un peu moins forte (demande GP)
+
+	// Niagara des petites aspirations (poursuite et tour d'alerte), séparé de celui de la vraie détection depuis le
+	// 13/12/2026 (demande GP : la détection doit se distinguer des petites aspirations). Même contrat que les Niagara
+	// de détection. Vide = /Game/FX/NS_CreatureBreath, chargé par son chemin ; s'il n'existe pas : Detection Particles Empty
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Niagara system of the small aspirations (chase and warning turn), separate from the real detection one. Same contract as the detection Niagara. Empty = /Game/FX/NS_CreatureBreath (then Detection Particles Empty if it does not exist)."))
+	TObjectPtr<UNiagaraSystem> MiniAspirationParticles;
+
+	// Nombre d'effets lancés par case à chaque salve : plus de particules sans augmenter la force (demande GP, 12/12/2026).
+	// Chaque effet est un Niagara de plus : rester petit
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChaseAspiration",
+		ClampMin = "1", ClampMax = "5", ToolTip = "Number of aspiration effects spawned per cell at each burst: more particles without raising the strength. Each one is an extra Niagara, keep it small."))
+	int32 ChaseAspirationEffectsPerCell = 2;
+
+	// Aspiration plus condensée vers elle (13/12/2026, demande GP). Chaque effet part d'un point entre la case et la tête :
+	// 0 = sur la case (comme la détection), 1 = sur la tête
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChaseAspiration",
+		ClampMin = "0", ClampMax = "0.9", ToolTip = "Where each chase aspiration effect starts, between its cell (0) and the creature's head (1). Higher = more condensed around the creature."))
+	float ChaseAspirationSpawnPull = 0.4f;
+
+	// Échelle de la zone d'apparition des particules (la forme Shape Location du Niagara suit l'échelle du composant) :
+	// 1 = comme la détection, plus petit = particules nées plus serrées
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChaseAspiration",
+		ClampMin = "0.05", ClampMax = "1", ToolTip = "Scale of the particle spawn area of each chase aspiration effect (1 = same as the detection). Lower = tighter, more condensed."))
+	float ChaseAspirationSpread = 0.35f;
+
+	// Temps entre deux relances (les Niagara d'aspiration finissent seuls : on les relance pour un effet continu)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChaseAspiration",
+		ClampMin = "0.1", Units = "Seconds", ToolTip = "Time between two bursts of the chase aspiration (the aspiration Niagara ends by itself, so it is relaunched)."))
+	float ChaseAspirationInterval = 2.f;   // le 12/12/2026 (demandes GP) : 1 s, puis 3 s, puis 1,5 s, puis 2 s
+
+	// Couleur des particules de cette aspiration : le bleu de la poussière des traces du joueur (demande GP, 12/12/2026 ;
+	// avant : gris de l'aspiration à vide, Detection Particles Empty Color). Envoyée dans Detection Particles Color Parameter
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChaseAspiration",
+		ToolTip = "Color of the chase aspiration particles. Blue, like the player's dust trail (before: the grey of the empty detection aspiration)."))
+	FLinearColor ChaseAspirationColor = FLinearColor(0.15f, 0.5f, 1.f, 1.f);
+
+	// Mini-aspiration blanche pendant le tour d'alerte, quand la zone de détection clignote (13/12/2026, demande GP).
+	// Même effet que la petite aspiration de la poursuite : elle reprend ses réglages (Chase Aspiration Range, Strength,
+	// Effects Per Cell, Spawn Pull, Spread, Interval), même si Chase Aspiration est décoché. Seule la couleur change
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Small aspiration around the head during the warning turn (while the detection zone blinks), before the detection. Same effect as the chase aspiration (uses the Chase Aspiration Range / Strength / Effects Per Cell / Spawn Pull / Spread / Interval settings), only the color differs."))
+	bool bInhaleAspiration = true;
+
+	// Couleur des particules de cette mini-aspiration : blanc (demande GP)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bInhaleAspiration",
+		ToolTip = "Color of the warning-turn aspiration particles (white)."))
+	FLinearColor InhaleAspirationColor = FLinearColor(1.f, 1.f, 1.f, 1.f);
+
+	// Poussière bleue qui s'échappe du JOUEUR pendant toute la poursuite et se fait aspirer vers la Créature
+	// (demande GP, 12/12/2026). Ce sont les particules de la TRACE (NS_BlueDust, même contrat de paramètres) :
+	// chaque salve est une petite traînée (AChaseDustWisp) qui part d'autour du joueur, accélère en courbe
+	// et se fait avaler par la tête. S'arrête uniquement quand elle n'est plus en Chase
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "During the whole chase, small streams of the player's blue dust leave the player and are sucked into the creature head. Stops only when the creature stops chasing."))
+	bool bChasePlayerDust = true;
+
+	// Niagara de la poussière : celui de la trace ou une copie (contrat de NS_BlueDust, voir BlueDust/CLAUDE.md § 7 :
+	// SegmentStart / SegmentEnd, SegmentBoxSize, SegmentMaskSize, TrailAlpha, DustDensity, DustSize, DustShake)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust",
+		ToolTip = "Niagara system of the dust streams: the blue dust trail one (NS_BlueDust) or a copy, same User parameters (SegmentStart/End, SegmentBoxSize, SegmentMaskSize, TrailAlpha, DustDensity, DustSize, DustShake). Empty = no effect."))
+	TObjectPtr<UNiagaraSystem> ChasePlayerDustParticles;
+
+	// Temps entre deux traînées
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust",
+		ClampMin = "0.1", Units = "Seconds", ToolTip = "Time between two dust streams."))
+	float ChasePlayerDustInterval = 0.4f;
+
+	// Vitesse CONSTANTE des traînées du joueur (cm/s) : la poussière émane de lui et part vers la Créature le long des liens,
+	// sans l'accélération de l'aspiration (retour GP du 12/12/2026 : celle-là « trop effet aspiration »)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust",
+		ClampMin = "1", Units = "CentimetersPerSecond", ToolTip = "Constant speed of the player's streams: dust drifts off the player toward the Creature along the links, without the sucked-in acceleration."))
+	float ChasePlayerDustSpeed = 220.f;
+
+	// Distance parcourue le long du chemin avant de s'effacer (cm). 0 = jusqu'à la tête de la Créature
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust",
+		ClampMin = "0", Units = "Centimeters", ToolTip = "Distance travelled along the path before fading out. 0 = all the way to the Creature's head."))
+	float ChasePlayerDustTravel = 300.f;
+
+	// Longueur de la traînée (cm) : distance entre sa tête et sa queue
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust",
+		ClampMin = "1", Units = "Centimeters", ToolTip = "Length of a dust stream (between its front and its tail)."))
+	float ChasePlayerDustLength = 120.f;
+
+	// Largeur de la zone d'apparition autour de la traînée (cm), comme Box Width de la trace
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust",
+		ClampMin = "1", Units = "Centimeters", ToolTip = "Width of the spawn box around the stream (like Box Width of the trail). Wide = sparse field of grains, like the reference."))
+	float ChasePlayerDustWidth = 60.f;
+
+	// Les traînées partent d'un point au hasard autour du joueur, dans ce rayon (cm)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust",
+		ClampMin = "0", Units = "Centimeters", ToolTip = "Streams start from a random point around the player, within this radius."))
+	float ChasePlayerDustStartRadius = 20.f;
+
+	// Hauteur de départ au-dessus de l'origine du joueur (cm) : à hauteur du corps, la poussière émane de lui.
+	// Le reste du chemin est à cette hauteur au-dessus du dessus des cases
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust",
+		Units = "Centimeters", ToolTip = "Start height above the player origin (body height: the dust drifts off the player). The rest of the path is at this height above the cells."))
+	float ChasePlayerDustHeight = 50.f;
+
+	// Ondulation maximale sur le côté des liens (cm, tirée au hasard à chaque traînée), nulle au départ et à l'arrivée.
+	// Les traînées suivent le chemin de cases jusqu'à la tête (comme l'aspiration de la détection) : 0 = pile sur les liens
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust",
+		ClampMin = "0", Units = "Centimeters", ToolTip = "Max sideways wobble of the streams around the links they follow (random each stream). Streams follow the cell path to the head. 0 = exactly on the links."))
+	float ChasePlayerDustWobble = 25.f;
+
+	// Densité et taille envoyées au Niagara (DustDensity / DustSize, 1 = comme la trace la plus récente), COMMUNES aux
+	// traînées du joueur et à celles des traces au sol : visuellement mêmes grains, même quantité (retour GP du 12/12/2026)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust",
+		ClampMin = "0", ClampMax = "1", ToolTip = "DustDensity sent to the Niagara for all chase dust streams (player and ground traces alike). 1 = like the newest trace."))
+	float ChaseDustDensity = 0.8f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust",
+		ClampMin = "0", ToolTip = "DustSize sent to the Niagara for all chase dust streams (player and ground traces alike). 1 = like the newest trace."))
+	float ChaseDustSize = 0.7f;
+
+	// Agitation des grains pendant le trajet (DustShake, cm)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust",
+		ClampMin = "0", Units = "Centimeters", ToolTip = "Jitter of the grains during the flight (DustShake)."))
+	float ChasePlayerDustShake = 4.f;
+
+	// Fondu final, une fois la traînée avalée ou la poursuite finie (s)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust",
+		ClampMin = "0.05", Units = "Seconds", ToolTip = "Final fade once the stream is swallowed or the chase ends."))
+	float ChasePlayerDustFadeTime = 0.3f;
+
+	// Poussière AU SOL (les traces du joueur) vaguement aspirée pendant la poursuite (demande GP, 12/12/2026) :
+	// à chaque salve, chaque trace a une chance de lâcher une traînée qui suit le chemin de cases jusqu'à la tête et y est
+	// ASPIRÉE (lente au départ, rapide en arrivant). Visuel seul : les traces ne sont pas modifiées
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust",
+		ToolTip = "The player's blue dust traces on the ground are also sucked in: each trace may release a stream that follows the cell path to the head, speeding up on the way. Visual only, traces are not changed."))
+	bool bChaseTrailDust = true;
+
+	// Chance qu'une trace lâche une traînée à chaque salve (0 = jamais, 1 = à chaque salve)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust && bChaseTrailDust",
+		ClampMin = "0", ClampMax = "1", ToolTip = "Chance for each trace to release a stream at each burst (0 = never, 1 = every burst)."))
+	float ChaseTrailDustChance = 0.4f;
+
+	// Durée du trajet de la trace jusqu'à la tête
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust && bChaseTrailDust",
+		ClampMin = "0.1", Units = "Seconds", ToolTip = "Flight time of the ground streams to the head."))
+	float ChaseTrailDustFlightTime = 1.4f;
+
+	// Force de l'aspiration : exposant de l'avancée (1 = vitesse constante, 2 = accélère, 3 = très lente puis happée)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust && bChaseTrailDust",
+		ClampMin = "1", ClampMax = "5", ToolTip = "How sucked in the ground streams look: 1 = constant speed, 2 = speeds up, 3 = very slow then snatched."))
+	float ChaseTrailDustAcceleration = 2.5f;
+
+	// Hauteur au-dessus du dessus des cases (cm) : au ras du sol, comme la trace
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bChasePlayerDust && bChaseTrailDust",
+		Units = "Centimeters", ToolTip = "Height of the ground streams above the top of the cells (close to the ground, like the trail)."))
+	float ChaseTrailDustHeight = 5.f;
+
+
+	// GROS tremblement de toute la poussière bleue du joueur pendant l'aspiration (tant qu'un effet de détection est en vie).
+	// Garder un net écart avec le tremblement de poursuite pour que les deux se distinguent (0 = aucun)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ClampMin = "0", Units = "Centimeters",
+		ToolTip = "BIG shake amplitude of all the player's blue dust traces during the detection effect (while any detection particle system is alive). Keep it clearly above the chase shake. 0 = no shake."))
+	float DetectionDustShakeAmplitude = 10.f;
+
+	// MOYEN tremblement de toute la poussière bleue pendant toute la poursuite (Chase), jusqu'à la mort de la Créature (0 = aucun)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ClampMin = "0", Units = "Centimeters",
+		ToolTip = "MEDIUM shake amplitude of all the player's blue dust traces for the whole chase, until the chase ends (death of the creature...). 0 = no shake."))
+	float ChaseDustShakeAmplitude = 3.f;
+
+	// Durée des transitions entre les niveaux de tremblement (aucun, moyen, gros)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ClampMin = "0", Units = "Seconds",
+		ToolTip = "Blend time between shake levels (none, medium chase shake, big detection shake)."))
+	float DustShakeBlendTime = 0.3f;
+
+	// Léger tremblement + zoom de la caméra pendant toute la poursuite (arrêtés quand elle n'est plus en Chase)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (
+		ToolTip = "Light camera shake and zoom for the whole chase. They stop when the creature stops chasing (death...)."))
+	bool bChaseCameraImpact = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (EditCondition = "bChaseCameraImpact",
+		ToolTip = "Camera shake and zoom kept during the chase: blend in when the chase starts, blend out when it ends. Its Zoom FOV is used during the detection effect."))
+	FBoardCameraImpact ChaseCameraImpact;
+
+	// Zoom gardé pendant le reste de la poursuite, une fois l'aspiration finie (plus faible que celui de l'aspiration)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (EditCondition = "bChaseCameraImpact",
+		Units = "Degrees", ToolTip = "Zoom (field of view removed) kept for the rest of the chase once the detection effect is over. Keep it below the Chase Camera Impact zoom."))
+	float ChaseCameraZoomAfterDetection = 2.f;
+
+	// Tremblement de la caméra pendant l'aspiration de la détection (quand elle trouve le joueur ou une trace), plus fort
+	// que celui du reste de la poursuite (Chase Camera Impact > Shake Amplitude). Demande GP (12/12/2026). Le rig revient
+	// en douceur à l'amplitude de la poursuite quand l'aspiration est finie
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (EditCondition = "bChaseCameraImpact",
+		ClampMin = "0", Units = "Centimeters", ToolTip = "Camera shake amplitude during the detection effect (player or trace found). Stronger than the Chase Camera Impact shake, used for the rest of the chase."))
+	float ChaseCameraShakeDuringDetection = 9.f;
+
+	// Vignette de poussière (grains fixes bleus et gris, comme la trace du joueur) sur les bords de l'écran
+	// pendant toute la poursuite (demande GP, 11/12/2026)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (
+		ToolTip = "Show a dust vignette (tiny still blue and grey grains, like the player's trail) on the screen edges for the whole chase. It fades out when the creature stops chasing (death...)."))
+	bool bShowChaseVignette = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (EditCondition = "bShowChaseVignette",
+		ToolTip = "Dust vignette shown during the chase: colors, opacity, grain density and size, where it starts, fade times."))
+	FBoardCameraVignette ChaseVignette;
+
+	// --- Souffle de la Créature (12/12/2026, demande GP, référence : A Plague Tale: Resonance). Feedback seul : aucune
+	// règle ne change. Inspiration pendant le tour d'alerte, vague au moment de la détection ---
+
+	// Inspiration : pendant le tour où la zone de détection clignote, les bords de l'écran foncent et quelques grains
+	// commencent à dériver vers elle. Effacée au début de la détection (la vague prend le relais)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (
+		ToolTip = "Inhale: while the detection zone blinks (the turn before the detection), the screen edges darken and a few grains start drifting toward the creature."))
+	bool bDetectionInhaleVignette = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (EditCondition = "bDetectionInhaleVignette",
+		ToolTip = "Vignette shown during the inhale (same settings as the chase vignette; Dark Opacity darkens the edges)."))
+	FBoardCameraVignette DetectionInhaleVignette;
+
+	// Vague : au moment de la détection, des grains traversent tout l'écran vers elle pendant quelques secondes
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (
+		ToolTip = "Breath wave: when the detection happens, grains sweep across the whole screen toward the creature for a few seconds."))
+	bool bDetectionWave = true;
+
+	// Vague quand elle trouve le joueur ou une trace (couleurs de la poussière du joueur)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (EditCondition = "bDetectionWave",
+		ToolTip = "Breath wave played when the detection finds the player or a trace. When it finds nothing, the same wave is played in Detection Wave Empty Color."))
+	FBoardCameraVignetteWave DetectionWave;
+
+	// Aspiration à vide : même vague, grise et plus discrète (même règle de couleur que les particules de détection)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (EditCondition = "bDetectionWave",
+		ToolTip = "Grain color of the wave when the detection finds nothing."))
+	FLinearColor DetectionWaveEmptyColor = FLinearColor(0.4f, 0.4f, 0.42f, 1.f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (EditCondition = "bDetectionWave",
+		ClampMin = "0", ClampMax = "1", ToolTip = "Opacity and darkness multiplier of the wave when the detection finds nothing (1 = same as when it finds something). Low: barely visible on the edges."))
+	float DetectionWaveEmptyScale = 0.2f;
+
+	// --- Joueur marqué (12/12/2026, demande GP) : son corps se couvre de points bleus qui scintillent quand le souffle
+	// l'attrape, puis un scintillement faible reste pendant toute la poursuite. Feedback seul ---
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Marked player: blue sparkles on the player's body when the detection catches the player, then a faint sparkle for the rest of the chase."))
+	bool bPlayerMark = true;
+
+	// Niagara attaché au joueur. Vide = /Game/FX/NS_PlayerMarked. Contrat : paramètres User SparkleRate (Float,
+	// particules par seconde), SparkleColor (Linear Color), BodySize (Vector : largeur, profondeur, hauteur du corps, cm)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bPlayerMark",
+		ToolTip = "Niagara attached to the player. Empty = /Game/FX/NS_PlayerMarked. User parameters: SparkleRate (Float, particles per second), SparkleColor (Linear Color), BodySize (Vector: body width, depth, height in cm)."))
+	TObjectPtr<UNiagaraSystem> PlayerMarkParticles;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bPlayerMark",
+		ToolTip = "Color of the sparkles (values above 1 glow)."))
+	FLinearColor PlayerMarkColor = FLinearColor(0.3f, 1.2f, 4.f, 1.f);
+
+	// Particules par seconde juste après la détection du joueur, pendant Player Mark Burst Time
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bPlayerMark",
+		ClampMin = "0", ToolTip = "Sparkles per second right after the player is detected, for Player Mark Burst Time."))
+	float PlayerMarkDetectionRate = 120.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bPlayerMark",
+		ClampMin = "0", Units = "Seconds", ToolTip = "How long the strong sparkle lasts after the player is detected."))
+	float PlayerMarkBurstTime = 3.f;
+
+	// Particules par seconde pendant le reste de la poursuite (0 = rien après la bouffée). Aussi quand la poursuite
+	// commence sur une trace : le joueur est traqué
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bPlayerMark",
+		ClampMin = "0", ToolTip = "Sparkles per second for the rest of the chase (0 = none after the burst). Also used when the chase starts on a trace."))
+	float PlayerMarkChaseRate = 12.f;
+
+	// --- Double du joueur aspiré (13/12/2026, demande GP) : quand la détection trouve le joueur ou une trace, une copie translucide
+	// de son personnage, légèrement décalée, tremble fort et se fait aspirer vers la Créature. Feedback seul ---
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Aspirated double: when the detection finds the player or a trace, a faint translucent copy of the character, slightly offset, shakes hard and is pulled toward the creature."))
+	bool bPlayerGhost = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bPlayerGhost",
+		ToolTip = "Look and motion of the aspirated double."))
+	FPlayerAspirationGhostSettings PlayerGhost;
+
+	// Apparition (demande GP, 11/12/2026) : gros tremblement + petit zoom de la caméra tourné vers elle,
+	// à chaque fois qu'elle sort de son trou (Spawn)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (
+		ToolTip = "Play a camera pulse (big shake + small zoom toward the creature) each time it appears."))
+	bool bSpawnCameraPulse = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Camera", meta = (
+		EditCondition = "bSpawnCameraPulse",
+		ToolTip = "Camera pulse played when the creature appears: big shake, small zoom, slight turn toward it."))
+	FBoardCameraPulse SpawnCameraPulse;
 };

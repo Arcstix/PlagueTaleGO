@@ -83,6 +83,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "BlueDust")
 	ABoardNode* GetNextTowardOwner(const ABoardNode* Node) const;
 
+	// --- Effets visuels (aucune trace modifiée) ---
+
+	/**
+	 * Tremblement demandé par Source (ex. une Créature : gros pendant son aspiration, moyen pendant sa poursuite).
+	 * Amplitude en cm, 0 = Source ne demande plus rien. Toutes les traces, y compris celles posées ensuite, tremblent
+	 * avec la plus forte demande en cours ; transition en BlendTime secondes. Ne touche qu'à l'affichage, jamais aux traces.
+	 * Source en pointeur faible : une source détruite ne compte plus (penser quand même à envoyer 0 dans son EndPlay).
+	 */
+	void SetTrailShake(UObject* Source, float Amplitude, float BlendTime);
+
 	// --- Modifications (pour les features qui agissent sur la trace) ---
 
 	// Retire la trace d'une case (raison Removed). Faux si la case n'avait pas de trace.
@@ -195,6 +205,10 @@ protected:
 	// Objets qui bloquent l'émission. Pointeurs faibles : un bloqueur détruit ne bloque plus, et n'est pas gardé en vie.
 	UPROPERTY(VisibleInstanceOnly, Category = "BlueDust")
 	TArray<TWeakObjectPtr<UObject>> EmissionBlockers;
+
+	// Tremblement demandé par chaque source (cm), et amplitude appliquée (la plus forte). Affichage seulement
+	TMap<TWeakObjectPtr<UObject>, float> ShakeRequests;
+	float AppliedShake = 0.f;
 
 	// Visuel (segment) de chaque trace actuelle. Un visuel retiré quitte la table et se détruit seul après s'être défait.
 	// Pointeurs faibles : par sécurité, si un visuel est détruit par ailleurs.

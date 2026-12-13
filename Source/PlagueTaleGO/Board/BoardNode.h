@@ -43,6 +43,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Board")
 	UBoardNodeType* GetNodeType() const { return NodeType; }
 
+	// Hauteur (monde) du dessus du mesh de la case. Sans mesh : hauteur de l'acteur.
+	// Sert à poser un visuel SUR la case (ex. la poussière bleue) plutôt qu'à son origine, qui peut être dedans.
+	float GetSurfaceZ() const;
+
 	// Point de vue de la case (copié du layout à la génération). nullptr = aucun.
 	UBoardCameraView* GetCameraView() const { return CameraView; }
 	void SetCameraView(UBoardCameraView* InCameraView);

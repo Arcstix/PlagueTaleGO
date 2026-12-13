@@ -16,9 +16,6 @@
 
 namespace
 {
-	// Cases sélectionnables pendant le choix
-	const FLinearColor SelectableColor(1.f, 0.85f, 0.f);
-
 	// Feedback provisoire du résultat (tâche 18 : couleur et durée réglables par objet)
 	const FLinearColor ResultColor(1.f, 1.f, 0.9f);
 	constexpr float FeedbackDuration = 0.8f;
@@ -160,16 +157,10 @@ void UItemUseState::HandleHover(ABoardNode* Node)
 		return;   // même direction : rien à refaire
 	}
 
-	// L'ancienne direction redevient jaune, la nouvelle s'illumine
-	if (HoveredOption != INDEX_NONE)
-	{
-		SetOptionColor(HoveredOption, Item->GetSelectableColor());
-	}
+	// L'objet met en avant la nouvelle direction (couleur des cases, rayon lumineux…)
+	const int32 PreviousOption = HoveredOption;
 	HoveredOption = NewOption;
-	if (HoveredOption != INDEX_NONE)
-	{
-		SetOptionColor(HoveredOption, Item->GetHoverColor());
-	}
+	Item->SetPreviewHoveredOption(Options, PreviousOption, HoveredOption);
 }
 
 bool UItemUseState::IsNodeSelectable(ABoardNode* Node) const
@@ -183,7 +174,7 @@ bool UItemUseState::IsNodeSelectable(ABoardNode* Node) const
 	{
 		if (Option.Nodes.Contains(Node))
 		{
-			return true;   // case jaune
+			return true;   // case d'une direction possible
 		}
 	}
 	return false;
@@ -202,46 +193,24 @@ bool UItemUseState::BuildContext(FBoardItemUseContext& OutContext) const
 // ---------------------------------------------------------------------------
 void UItemUseState::ShowOptions()
 {
-	for (const FBoardDirectionOption& Option : Options)
+	// L'objet choisit comment montrer les directions (cases colorées par défaut, rayons pour la lumière)
+	FBoardItemUseContext Context;
+	if (Item && BuildContext(Context))
 	{
-		for (ABoardNode* Node : Option.Nodes)
-		{
-			if (Node)
-			{
-				Node->SetHighlight(SelectableColor, 1.f);
-			}
-		}
+		Item->ShowDirectionPreview(Context, Options);
+		bPreviewShown = true;
 	}
 }
 
 void UItemUseState::HideOptions()
 {
-	for (const FBoardDirectionOption& Option : Options)
+	// Appelé au choix ET dans Exit : l'aperçu n'est enlevé qu'une fois
+	if (Item && bPreviewShown)
 	{
-		for (ABoardNode* Node : Option.Nodes)
-		{
-			if (Node)
-			{
-				Node->ClearHighlight();
-			}
-		}
+		Item->HideDirectionPreview(Options);
 	}
+	bPreviewShown = false;
 	HoveredOption = INDEX_NONE;
-}
-
-void UItemUseState::SetOptionColor(int32 OptionIndex, const FLinearColor& Color)
-{
-	if (!Options.IsValidIndex(OptionIndex))
-	{
-		return;
-	}
-	for (ABoardNode* Node : Options[OptionIndex].Nodes)
-	{
-		if (Node)
-		{
-			Node->SetHighlight(Color, 1.f);
-		}
-	}
 }
 
 // ---------------------------------------------------------------------------

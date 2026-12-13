@@ -12,10 +12,15 @@ class UCreatureEntityType;
 class ACreatureSpawnPoint;
 class ABoardNode;
 class ACreaturePathVisual;
+class AChaseDustWisp;
 class UBlueDustTrailComponent;
+class UNiagaraComponent;
+class UGameFlowState;
+class ABoardCameraRig;
 class UCreatureBodyComponent;
 class USkeletalMeshComponent;
 class UMeshComponent;
+class APlayerAspirationGhost;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCreatureLifeStateChanged, ACreaturePawn*, Creature, ECreatureLifeState, NewState);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCreatureTurnFinished, ACreaturePawn*, Creature);
@@ -303,6 +308,54 @@ private:
 	// Remplace ChasePath par Nodes
 	void SetChasePath(const TArray<ABoardNode*>& Nodes);
 
+	// Néon rouge du chemin prévu : en poursuite, seulement ce qui reste à parcourir (tête → bout de ChasePath) ;
+	// sinon (patrouille, morte) le trajet de patrouille. À rappeler dès que ChasePath, Mode ou l'état de vie changent
+	void RefreshPathLinks();
+
+	// Léger tremblement + zoom de la caméra du plateau pendant toute la poursuite (réglages : ChaseCameraImpact
+	// du Data Asset) ; arrêtés dès qu'elle n'est plus en Chase. À rappeler quand Mode ou l'état de vie changent
+	void UpdateChaseCameraImpact();
+
+	// Vignette de poussière pendant la poursuite (réglages : ChaseVignette du Data Asset). Appelée par UpdateChaseCameraImpact
+	void UpdateChaseVignette();
+	bool bChaseVignetteOn = false;
+
+	// --- Souffle (12/12/2026, demande GP, feedback seul) ---
+
+	// Caméra du plateau (cible de vue du joueur), ou nullptr
+	ABoardCameraRig* GetBoardCameraRig() const;
+
+	// Inspiration : vignette sombre (DetectionInhaleVignette) pendant le tour où la zone de détection clignote.
+	// Allumée par ShowUpcomingDetectionZone, éteinte par HideUpcomingDetectionZone et EndPlay
+	void SetInhaleVignette(bool bOn);
+	bool bInhaleVignetteOn = false;
+
+	// Signe de danger au-dessus du trou (13/12/2026, demande GP) : affiché quand elle attend et réapparaîtra au prochain
+	// tour ennemi (Waiting, RespawnCountdown == 0), caché sinon. Appelée par TickRespawn, SetLifeState et EndPlay
+	void UpdateSpawnWarning();
+
+	// Vague plein écran au moment de la détection (bleue si elle trouve le joueur ou une trace, grise sinon)
+	void PlayDetectionWave(bool bFoundAnything);
+
+	// Joueur marqué : points bleus sur son corps. Bouffée quand la détection l'attrape (bBurst), puis faible pendant la
+	// poursuite ; arrêté dès qu'elle n'est plus en Chase. Rappelée par UpdateChaseCameraImpact
+	void UpdatePlayerMark(bool bBurst = false);
+	void HandlePlayerMarkBurstEnd();
+	TWeakObjectPtr<UNiagaraComponent> PlayerMarkEffect;
+	FTimerHandle PlayerMarkBurstTimer;
+
+	// Double du joueur aspiré (13/12/2026) : copie translucide collée au joueur pendant toute la poursuite, avec des
+	// secousses brèves vers la Créature. PlayPlayerGhost : quand la détection trouve le joueur ou une trace
+	// (FinishDetecting) ; crée le double, ou relance une secousse s'il existe déjà. UpdatePlayerGhost : l'efface dès
+	// qu'elle n'est plus en Chase (rappelée par UpdateChaseCameraImpact)
+	void PlayPlayerGhost();
+	void UpdatePlayerGhost();
+	TWeakObjectPtr<APlayerAspirationGhost> PlayerGhostActor;
+
+	// Effet caméra demandé au rig en ce moment, et s'il l'a été avec le zoom de l'aspiration
+	bool bChaseCameraImpactOn = false;
+	bool bChaseCameraDuringDetection = false;
+
 	// Début de tour en Chase (et à la détection) : dessine le chemin s'il n'y en a pas (ou s'il est coupé),
 	// sinon le garde et le prolonge jusqu'à la case actuelle du joueur
 	void UpdateChasePath();
@@ -323,8 +376,87 @@ private:
 	void ShowUpcomingDetectionZone();
 	void HideUpcomingDetectionZone();
 
-	// Particules de chaque case de la zone vers la Créature : effet « poussière bleue » sur une case
-	// avec le joueur ou une trace, effet gris sur une case vide
+	// Particules de chaque case de la zone vers la Créature (l'aspiration). Couleur selon le résultat global :
+	// toute la zone en bleu si le joueur ou une trace est dans la zone, toute la zone en gris sinon.
+	// La poussière bleue du joueur tremble tant qu'un de ces effets est en vie
 	void PlayDetectionParticles(const TArray<ABoardNode*>& Zone, const ABoardNode* PlayerNode,
-		const UBlueDustTrailComponent* Trail) const;
+		const UBlueDustTrailComponent* Trail);
+
+	// Un effet d'aspiration a fini (UNiagaraComponent::OnSystemFinished, délégué dynamique : UFUNCTION obligatoire).
+	// Au dernier, le gros tremblement s'arrête (moyen si elle poursuit le joueur)
+	UFUNCTION()
+	void HandleDetectionEffectFinished(UNiagaraComponent* Effect);
+
+	// Tremblement de la poussière bleue selon l'état : GROS pendant l'aspiration, MOYEN pendant la poursuite,
+	// aucun sinon (morte, patrouille). À rappeler après chaque changement de ces états
+	void UpdateDustShake();
+
+	// Effets d'aspiration encore en vie, comptés seulement quand la détection a trouvé le joueur et/ou une trace
+	int32 ActiveDetectionEffects = 0;
+
+	// Tous les effets de l'aspiration de la détection (trouvé ou à vide), coupés à la fin du tour du joueur
+	TArray<TWeakObjectPtr<UNiagaraComponent>> DetectionEffects;
+
+	// --- Fin des aspirations à la fin du tour du joueur (13/12/2026, demande GP) ---
+
+	// Changement d'état de la partie (délégué dynamique : UFUNCTION obligatoire). Passage au tour ennemi = le joueur
+	// a fini son tour : la pré-aspiration et l'aspiration de la détection s'arrêtent net
+	UFUNCTION()
+	void HandleGameFlowStateChanged(UGameFlowState* NewState);
+
+	// Coupe net (particules en vol comprises) la pré-aspiration (mini-aspiration blanche, vignette d'inspiration)
+	// et l'aspiration de la détection. La petite aspiration de la poursuite n'est pas touchée
+	void StopAspirationsAtTurnEnd();
+
+	// Dernière amplitude demandée à la trace (évite de renvoyer la même)
+	float RequestedDustShake = 0.f;
+
+	// --- Petite aspiration pendant la poursuite ---
+
+	// Lance ou arrête la petite aspiration selon l'état (Chase et active). Appelée par UpdateChaseCameraImpact
+	void UpdateChaseAspiration();
+
+	// Une salve : petits effets d'aspiration sur les cases proches de la tête (timer, tant qu'elle poursuit)
+	void PlayChaseAspirationBurst();
+
+	FTimerHandle ChaseAspirationTimer;
+
+	// Effets de la petite aspiration encore en vie, coupés quand la poursuite s'arrête
+	TArray<TWeakObjectPtr<UNiagaraComponent>> ChaseAspirationEffects;
+
+	// Commun à la poursuite et au tour d'alerte : une salve de petits effets d'aspiration devant, à droite et à gauche
+	// de la tête (réglages Chase Aspiration *), dans la couleur donnée. Les effets créés sont ajoutés à Effects
+	void SpawnMiniAspiration(const FLinearColor& Color, TArray<TWeakObjectPtr<UNiagaraComponent>>& Effects);
+
+	// Arrête d'émettre les effets encore en vie (les particules déjà nées finissent leur vie), puis vide la liste
+	static void DeactivateMiniAspiration(TArray<TWeakObjectPtr<UNiagaraComponent>>& Effects);
+
+	// --- Mini-aspiration blanche du tour d'alerte (13/12/2026, demande GP, feedback seul) ---
+
+	// Lance ou arrête les salves blanches pendant le tour où la zone de détection clignote.
+	// Allumée par ShowUpcomingDetectionZone, éteinte par HideUpcomingDetectionZone et EndPlay
+	void SetInhaleAspiration(bool bOn);
+
+	// Une salve blanche (timer, tant que la zone clignote)
+	void PlayInhaleAspirationBurst();
+
+	FTimerHandle InhaleAspirationTimer;
+
+	// Effets blancs encore en vie, coupés quand la détection commence (ou à la mort)
+	TArray<TWeakObjectPtr<UNiagaraComponent>> InhaleAspirationEffects;
+
+	// --- Poussière du joueur aspirée pendant la poursuite (demande GP, 12/12/2026) ---
+
+	// Lance ou arrête les salves selon l'état (Chase et active). Appelée par UpdateChaseAspiration
+	void UpdateChasePlayerDust();
+
+	// Une salve : une traînée de poussière de la trace (AChaseDustWisp) part d'autour du joueur vers la tête
+	void PlayChasePlayerDustBurst();
+	// Points (monde) du départ à la tête en suivant les liens des cases (premier point = Start)
+	TArray<FVector> BuildChaseDustPath(ABoardNode* From, const FVector& Start, float Height) const;
+
+	FTimerHandle ChasePlayerDustTimer;
+
+	// Traînées encore en vol, effacées en fondu quand la poursuite s'arrête
+	TArray<TWeakObjectPtr<AChaseDustWisp>> ChasePlayerDustWisps;
 };
