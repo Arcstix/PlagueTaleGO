@@ -112,17 +112,27 @@ void ABlueDustVisual::SetProximityRatio(float Ratio)
 
 void ABlueDustVisual::PushDensity()
 {
-	if (!Effect || DensityParameter.IsNone())
+	if (!Effect)
 	{
 		return;
 	}
 	// ProximityRatio = 1 juste derrière le joueur (N-1), 0 pour la plus ancienne. Densité = de OldestDensity
 	// (vieille trace) à 1 (trace neuve). Les particules déjà émises ne changent pas : la nouvelle densité
 	// s'installe en une vie de particule
-	const float Density = FMath::Lerp(OldestDensity, 1.f, FMath::Pow(ProximityRatio, DensityFalloff));
+	// Même courbe pour la taille : plus loin du joueur = moins de particules ET plus petites
+	const float Curve = FMath::Pow(ProximityRatio, DensityFalloff);
+	const float Density = FMath::Lerp(OldestDensity, 1.f, Curve);
+	const float Size = FMath::Lerp(OldestSize, 1.f, Curve);
 	// DEBUG (densité de la poussière) : à repasser en Verbose une fois la feature validée
-	UE_LOG(LogPlagueTaleGO, Log, TEXT("[BlueDust] %s : densité %.2f (proximité %.2f)."), *GetName(), Density, ProximityRatio);
-	Effect->SetVariableFloat(DensityParameter, Density);
+	UE_LOG(LogPlagueTaleGO, Log, TEXT("[BlueDust] %s : densité %.2f, taille %.2f (proximité %.2f)."), *GetName(), Density, Size, ProximityRatio);
+	if (!DensityParameter.IsNone())
+	{
+		Effect->SetVariableFloat(DensityParameter, Density);
+	}
+	if (!SizeParameter.IsNone())
+	{
+		Effect->SetVariableFloat(SizeParameter, Size);
+	}
 }
 
 void ABlueDustVisual::SetShake(float Amplitude, float BlendTime)

@@ -11,7 +11,8 @@ class ABoardNode;
 
 /**
  * Début du tour joueur quand un objet est en attente : le joueur DOIT l'utiliser avant de bouger.
- * Objet directionnel : les cases sélectionnables passent en jaune ; cliquer l'une d'elles choisit sa direction.
+ * Objet directionnel : l'objet montre les directions possibles (UBoardItem::ShowDirectionPreview : cases colorées
+ * par défaut, rayons lumineux pour ULightArtefact) ; cliquer une case d'une direction la choisit.
  * Puis effet + feedback, et le chef d'orchestre enchaîne sur UPlayerMoveState dans le même tour.
  */
 UCLASS()
@@ -41,12 +42,12 @@ private:
 	// Remplit le plateau, le joueur et sa case. Faux s'il manque quelque chose.
 	bool BuildContext(FBoardItemUseContext& OutContext) const;
 
-	// Cases jaunes : afficher / enlever
+	// Aperçu des directions (délégué à l'objet) : afficher / enlever
 	void ShowOptions();
 	void HideOptions();
 
-	// Colore toutes les cases d'une option
-	void SetOptionColor(int32 OptionIndex, const FLinearColor& Color);
+	// Vrai entre ShowOptions et HideOptions : évite d'enlever deux fois l'aperçu
+	bool bPreviewShown = false;
 
 	// Option actuellement survolée (INDEX_NONE = aucune)
 	int32 HoveredOption = INDEX_NONE;

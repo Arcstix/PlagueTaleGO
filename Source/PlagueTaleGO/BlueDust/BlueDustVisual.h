@@ -122,6 +122,13 @@ protected:
 		ToolTip = "Density curve: 1 = even decrease, higher = density drops faster as soon as you leave the player."))
 	float DensityFalloff = 1.f;
 
+	// Taille des particules de la trace la plus ancienne, en part de celle de la plus récente. Plus on s'éloigne
+	// du joueur, plus la poussière est petite (en plus d'être moins nombreuse ; demande GP, 11/12/2026).
+	// Même courbe que la densité (DensityFalloff)
+	UPROPERTY(EditDefaultsOnly, Category = "BlueDust", meta = (ClampMin = "0.0", ClampMax = "1.0",
+		ToolTip = "Particle size of the oldest trace (furthest from the player), as a share of the newest one's. The further from the player, the smaller the dust. Uses the same curve as the density (Density Falloff)."))
+	float OldestSize = 0.75f;   // 0,5 au départ : trop petit (retour GP, 11/12/2026)
+
 	// --- Paramètres User du Niagara (nom sans le préfixe « User. » ; None = non envoyé) ---
 
 	// Position (monde) : début actuel du segment
@@ -165,6 +172,12 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "BlueDust|Niagara Parameters", meta = (
 		ToolTip = "Niagara User parameter (Float): particle density of this segment, 1 for the trace closest to the player, down to Oldest Density for the oldest one. Plug it into Spawn Rate > Spawn Probability (or multiply the Spawn Rate by it). None = not sent."))
 	FName DensityParameter = TEXT("DustDensity");
+
+	// Float : facteur de taille des particules de ce segment (1 = trace la plus proche du joueur, OldestSize = la plus ancienne).
+	// À multiplier à la taille des sprites (Initialize Particle > Sprite Size) dans chaque émetteur
+	UPROPERTY(EditDefaultsOnly, Category = "BlueDust|Niagara Parameters", meta = (
+		ToolTip = "Niagara User parameter (Float): particle size factor of this segment, 1 for the trace closest to the player, down to Oldest Size for the oldest one. Multiply the sprite size by it (Initialize Particle > Sprite Size). None = not sent."))
+	FName SizeParameter = TEXT("DustSize");
 
 	// Float : amplitude actuelle du tremblement (cm, 0 = immobile). À brancher sur Jitter Position > Jitter Amount
 	UPROPERTY(EditDefaultsOnly, Category = "BlueDust|Niagara Parameters", meta = (

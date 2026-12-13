@@ -121,6 +121,19 @@ public:
 	// Retrouve la direction dont fait partie une case cliquée. Faux si la case n'est dans aucun choix.
 	static bool FindDirectionOfNode(const TArray<FBoardDirectionOption>& Options, const ABoardNode* Node, EBoardDirection& OutDirection);
 
+	// --- Aperçu du choix (objets directionnels), appelé par UItemUseState ---
+	// La base colore les cases (SelectableColor, HoverColor survolée). Un objet peut afficher autre chose
+	// (ex. ULightArtefact : rayons lumineux). Les cases restent cliquables dans tous les cas.
+
+	// Affiche les directions possibles (une fois, à l'entrée du choix)
+	virtual void ShowDirectionPreview(const FBoardItemUseContext& Context, const TArray<FBoardDirectionOption>& Options);
+
+	// La direction survolée change (INDEX_NONE = aucune). Indices dans Options.
+	virtual void SetPreviewHoveredOption(const TArray<FBoardDirectionOption>& Options, int32 PreviousIndex, int32 NewIndex);
+
+	// Enlève l'aperçu (choix validé ou état quitté)
+	virtual void HideDirectionPreview(const TArray<FBoardDirectionOption>& Options);
+
 	// --- Feedback ---
 
 	UFUNCTION(BlueprintPure, Category = "Item|Feedback")

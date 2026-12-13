@@ -2,6 +2,57 @@
 
 
 #include "BoardItem.h"
+#include "PlagueTaleGO/Board/BoardNode.h"
+
+namespace
+{
+	// Colore toutes les cases d'une direction
+	void SetOptionNodesHighlight(const FBoardDirectionOption& Option, const FLinearColor& Color)
+	{
+		for (ABoardNode* Node : Option.Nodes)
+		{
+			if (Node)
+			{
+				Node->SetHighlight(Color, 1.f);
+			}
+		}
+	}
+}
+
+void UBoardItem::ShowDirectionPreview(const FBoardItemUseContext& Context, const TArray<FBoardDirectionOption>& Options)
+{
+	for (const FBoardDirectionOption& Option : Options)
+	{
+		SetOptionNodesHighlight(Option, SelectableColor);
+	}
+}
+
+void UBoardItem::SetPreviewHoveredOption(const TArray<FBoardDirectionOption>& Options, int32 PreviousIndex, int32 NewIndex)
+{
+	// L'ancienne direction reprend la couleur sélectionnable, la nouvelle s'illumine
+	if (Options.IsValidIndex(PreviousIndex))
+	{
+		SetOptionNodesHighlight(Options[PreviousIndex], SelectableColor);
+	}
+	if (Options.IsValidIndex(NewIndex))
+	{
+		SetOptionNodesHighlight(Options[NewIndex], HoverColor);
+	}
+}
+
+void UBoardItem::HideDirectionPreview(const TArray<FBoardDirectionOption>& Options)
+{
+	for (const FBoardDirectionOption& Option : Options)
+	{
+		for (ABoardNode* Node : Option.Nodes)
+		{
+			if (Node)
+			{
+				Node->ClearHighlight();
+			}
+		}
+	}
+}
 
 TArray<ABoardNode*> UBoardItem::Use(const FBoardItemUseContext& Context)
 {

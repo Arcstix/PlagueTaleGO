@@ -143,6 +143,7 @@ absent ou **d'un autre type** est ignoré sans message (piège rencontré : vér
 | `TrailAlpha` | Float | 1, puis 1 → 0 pendant le fondu final | *Scale Color* > Scale Alpha (tous les émetteurs) |
 | `LifetimeRatio` | Float | Durée restante / `TrailLength` (1 = neuve) | Inutilisé directement (sert à calculer `DustDensity`) |
 | `DustDensity` | Float | Densité du segment : 1 pour la trace la plus proche du joueur, jusqu'à `Oldest Density` (0,3) pour la plus ancienne (11/12/2026). Calculée depuis la proximité `(RemainingLifetime - 1) / (TrailLength - 1)` (pas `LifetimeRatio`, qui ne descend qu'à 0,5 avec X = 2 : écart invisible) | *Spawn Rate* > Spawn Probability (tous les émetteurs) |
+| `DustSize` | Float | Facteur de taille du segment : 1 pour la trace la plus proche du joueur, jusqu'à `Oldest Size` (0,75 ; 0,5 trop petit) pour la plus ancienne (11/12/2026), même courbe que `DustDensity` | *Initialize Particle* > Sprite Size multiplié par ce paramètre (tous les émetteurs) |
 | `DustShake` | Float | Amplitude du tremblement (cm), décroît jusqu'à 0 ; 0 au repos | *Jitter Position* > Jitter Amount (Particle Update, tous les émetteurs) |
 
 Réglages obligatoires des émetteurs :
@@ -160,6 +161,10 @@ Prototype actuel : émetteurs `Ground` (polygones plats : sprites *Custom Facing
 aléatoire) et `Motes` (particules qui montent), matériau `M_BlueDustParticle` (Translucent, Unlit, Particle Color
 → Emissive × `Intensity`, alpha → Opacity). Réglages du BP `BP_BlueDustVisual` : `Trail Height`, `Box Width`,
 `Box Thickness`, `Mask Height`, `Fade Duration`. Événements BP : `On Trace Shown`, `On Trace Hidden(Reason)`.
+Couleur (12/12/2026, retour GP : même bleu cyan lumineux que le joueur marqué `NS_PlayerMarked`, 0,3 / 1,2 / 4) :
+`Ground` = (0,075 ; 0,3 ; 1) × `Intensity` 5 du matériau, `Motes` = (0,3 ; 1,2 ; 4) (`DefaultSpriteMaterial`, sans
+multiplicateur). Avant : (0,13 ; 0,136 ; 1), bleu violacé. `NS_ChasePlayerDust` (copie, poussière aspirée pendant la
+poursuite) a reçu les mêmes couleurs.
 
 ## 8. Commandes console (PIE, touche ² ; absentes du Shipping)
 
@@ -210,4 +215,4 @@ Logs `[BlueDust]` : événements de blocage en `Log`, chaque trace posée / reti
   pendant la poursuite ?
 - Statue : peut-elle cesser de suivre le joueur sans être détruite (le blocage doit-il alors être levé) ?
 - ~~Visuel : distinguer l'âge des traces~~ : fait le 11/12/2026 (demande GP), par la densité (`DustDensity`, réglages
-  `Oldest Density` / `Density Falloff` de `BP_BlueDustVisual`).
+  `Oldest Density` / `Density Falloff` de `BP_BlueDustVisual`), puis aussi par la taille (`DustSize`, `Oldest Size`).
