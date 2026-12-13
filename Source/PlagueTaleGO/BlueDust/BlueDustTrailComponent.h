@@ -93,6 +93,16 @@ public:
 	 */
 	void SetTrailShake(UObject* Source, float Amplitude, float BlendTime);
 
+	/**
+	 * Pâlissement demandé par Source sur les traces de Nodes (13/12/2026 : la Créature les aspire). Amount de 0 (normale)
+	 * à 1 (invisible) ; Amount = 0 retire la demande de Source (Nodes ignoré). Chaque trace prend la plus forte demande
+	 * qui la vise ; transition en BlendTime secondes. Une trace posée ensuite n'est pas pâlie. Affichage seulement.
+	 */
+	void SetTraceDim(UObject* Source, const TArray<ABoardNode*>& Nodes, float Amount, float BlendTime);
+
+	// Extrémités (monde) du segment affiché de la trace de Node. false si Node n'a pas de visuel. Lecture seule
+	bool GetTraceSegment(const ABoardNode* Node, FVector& OutStart, FVector& OutEnd) const;
+
 	// --- Modifications (pour les features qui agissent sur la trace) ---
 
 	// Retire la trace d'une case (raison Removed). Faux si la case n'avait pas de trace.
@@ -209,6 +219,17 @@ protected:
 	// Tremblement demandé par chaque source (cm), et amplitude appliquée (la plus forte). Affichage seulement
 	TMap<TWeakObjectPtr<UObject>, float> ShakeRequests;
 	float AppliedShake = 0.f;
+
+	// Pâlissement demandé par chaque source : cases visées et force. Affichage seulement
+	struct FDimRequest
+	{
+		TArray<TWeakObjectPtr<ABoardNode>> Nodes;
+		float Amount = 0.f;
+	};
+	TMap<TWeakObjectPtr<UObject>, FDimRequest> DimRequests;
+
+	// Plus forte demande de pâlissement qui vise Node (0 = aucune)
+	float GetDimFor(const ABoardNode* Node) const;
 
 	// Visuel (segment) de chaque trace actuelle. Un visuel retiré quitte la table et se détruit seul après s'être défait.
 	// Pointeurs faibles : par sécurité, si un visuel est détruit par ailleurs.

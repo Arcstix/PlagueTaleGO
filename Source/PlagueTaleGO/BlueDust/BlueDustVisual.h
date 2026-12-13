@@ -60,6 +60,13 @@ public:
 	// (0 = tout de suite), puis y reste. Ex. gros tremblement pendant l'aspiration du Ver, moyen pendant sa poursuite
 	void SetShake(float Amplitude, float BlendTime);
 
+	// Pâlissement (13/12/2026, la Créature aspire cette trace) : l'opacité envoyée au Niagara est multipliée par
+	// 1 - Amount (0 = normale, 1 = invisible), atteinte en BlendTime secondes. Affichage seulement
+	void SetDim(float Amount, float BlendTime);
+
+	// Extrémités du segment complet (monde, hauteur de la traînée comprise), ex. pour faire partir un effet de la trace
+	void GetSegment(FVector& OutStart, FVector& OutEnd) const { OutStart = StartAnchor; OutEnd = ExitAnchor; }
+
 protected:
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -235,4 +242,12 @@ private:
 	float ShakeBlendDuration = 0.f;
 	float ShakeBlendElapsed = 0.f;
 	bool bShakeBlending = false;
+
+	// Pâlissement : même principe que le tremblement (DimCurrent va de DimFrom à DimTarget en DimBlendDuration)
+	float DimCurrent = 0.f;
+	float DimFrom = 0.f;
+	float DimTarget = 0.f;
+	float DimBlendDuration = 0.f;
+	float DimBlendElapsed = 0.f;
+	bool bDimBlending = false;
 };

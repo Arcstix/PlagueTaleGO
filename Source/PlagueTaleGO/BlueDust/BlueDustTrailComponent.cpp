@@ -256,6 +256,12 @@ void UBlueDustTrailComponent::SpawnVisual(const FBlueDustTrace& Trace)
 	{
 		Visual->SetShake(AppliedShake, 0.f);
 	}
+	// Même chose pour le pâlissement (ex. trace reposée sur une case que la Créature est en train d'aspirer)
+	const float Dim = GetDimFor(Trace.Node);
+	if (Dim > 0.f)
+	{
+		Visual->SetDim(Dim, 0.f);
+	}
 }
 
 void UBlueDustTrailComponent::NotifyTraceRemoved(const FBlueDustTrace& Trace, EBlueDustRemovalReason Reason)
@@ -405,6 +411,71 @@ void UBlueDustTrailComponent::SetTrailShake(UObject* Source, float Amplitude, fl
 			Visual->SetShake(AppliedShake, BlendTime);
 		}
 	}
+}
+
+void UBlueDustTrailComponent::SetTraceDim(UObject* Source, const TArray<ABoardNode*>& Nodes, float Amount, float BlendTime)
+{
+	if (!Source)
+	{
+		return;
+	}
+	if (Amount > 0.f)
+	{
+		FDimRequest& Request = DimRequests.FindOrAdd(Source);
+		Request.Nodes.Reset();
+		for (ABoardNode* Node : Nodes)
+		{
+			Request.Nodes.Add(Node);
+		}
+		Request.Amount = FMath::Clamp(Amount, 0.f, 1.f);
+	}
+	else
+	{
+		DimRequests.Remove(Source);
+	}
+	// Sources détruites oubliées au passage
+	for (auto It = DimRequests.CreateIterator(); It; ++It)
+	{
+		if (!It.Key().IsValid())
+		{
+			It.RemoveCurrent();
+		}
+	}
+
+	for (const TPair<TObjectPtr<ABoardNode>, TWeakObjectPtr<ABlueDustVisual>>& Pair : TraceVisuals)
+	{
+		if (ABlueDustVisual* Visual = Pair.Value.Get())
+		{
+			Visual->SetDim(GetDimFor(Pair.Key), BlendTime);
+		}
+	}
+}
+
+float UBlueDustTrailComponent::GetDimFor(const ABoardNode* Node) const
+{
+	float Strongest = 0.f;
+	for (const TPair<TWeakObjectPtr<UObject>, FDimRequest>& Pair : DimRequests)
+	{
+		const bool bTargeted = Pair.Value.Nodes.ContainsByPredicate(
+			[Node](const TWeakObjectPtr<ABoardNode>& Target) { return Target.Get() == Node; });
+		if (Pair.Key.IsValid() && bTargeted)
+		{
+			Strongest = FMath::Max(Strongest, Pair.Value.Amount);
+		}
+	}
+	return Strongest;
+}
+
+bool UBlueDustTrailComponent::GetTraceSegment(const ABoardNode* Node, FVector& OutStart, FVector& OutEnd) const
+{
+	// La clé est un TObjectPtr non const : const_cast pour la recherche seulement (rien n'est modifié)
+	const TWeakObjectPtr<ABlueDustVisual>* Visual = TraceVisuals.Find(const_cast<ABoardNode*>(Node));
+	if (!Visual || !Visual->IsValid())
+	{
+		return false;
+	}
+	(*Visual)->GetSegment(OutStart, OutEnd);
+	return true;
 }
 
 ABoardNode* UBlueDustTrailComponent::GetNextTowardOwner(const ABoardNode* Node) const

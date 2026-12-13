@@ -105,6 +105,7 @@ void ACreaturePathVisual::Setup(ACreaturePawn* InCreature, const ABoard* InBoard
 	ZoneCubeWidth = Board.IsValid() ? Board->CellSize * FMath::Min(Type->PathCubeCellFill, 0.98f) : 0.f;
 	ZoneCubeHeight = Type->DetectionZoneCubeHeight;
 	ZoneBlinkInterval = Type->DetectionZoneBlinkInterval;
+	bZoneCubesEnabled = Type->bDetectionZoneCubes;
 
 	// Signe d'alerte (13/12/2026, demande GP). Matériau par défaut chargé par son chemin (pas besoin de toucher au
 	// Data Asset) ; LOAD_NoWarn : pas d'avertissement s'il n'a pas encore été généré. Pas de matériau = pas de signe
@@ -442,23 +443,30 @@ void ACreaturePathVisual::ShowDetectionZone(const TArray<ABoardNode*>& Nodes)
 		{
 			continue;
 		}
-		const FVector Location = Board->GridToWorld(Node->GetGridCoord()) + FVector(0.f, 0.f, ZoneCubeHeight * 0.5f);
-		ZoneCubes->AddInstance(FTransform(FRotator::ZeroRotator, Location, Scale), /*bWorldSpace*/ true);
+		// Cubes clignotants : retirés par défaut le 13/12/2026 (demande GP), seul le signe d'alerte reste
+		if (bZoneCubesEnabled)
+		{
+			const FVector Location = Board->GridToWorld(Node->GetGridCoord()) + FVector(0.f, 0.f, ZoneCubeHeight * 0.5f);
+			ZoneCubes->AddInstance(FTransform(FRotator::ZeroRotator, Location, Scale), /*bWorldSpace*/ true);
+		}
 
-		// Signe d'alerte : tourné au hasard pour que les couronnes de traits diffèrent d'une case à l'autre
+		// Signe d'alerte : même orientation sur toutes les cases (13/12/2026 : 4 traits sur les diagonales, les espaces
+		// tombent sur les liens ; avant : tourné au hasard)
 		if (AlertMarkSize > 0.f)
 		{
 			const FVector MarkLocation = Board->GridToWorld(Node->GetGridCoord()) + FVector(0.f, 0.f, AlertMarkZOffset);
 			const FVector MarkScale(AlertMarkSize / EngineCubeSize, AlertMarkSize / EngineCubeSize, 1.f);
-			const FRotator MarkRotation(0.f, FMath::FRandRange(0.f, 360.f), 0.f);
-			ZoneAlertMarks->AddInstance(FTransform(MarkRotation, MarkLocation, MarkScale), /*bWorldSpace*/ true);
+			ZoneAlertMarks->AddInstance(FTransform(FRotator::ZeroRotator, MarkLocation, MarkScale), /*bWorldSpace*/ true);
 		}
 	}
 	ZoneAlertMarks->SetVisibility(ZoneAlertMarks->GetInstanceCount() > 0);
 
-	// Clignote jusqu'à HideDetectionZone (début de la détection)
-	ZoneCubes->SetVisibility(true);
-	GetWorldTimerManager().SetTimer(ZoneBlinkTimer, this, &ACreaturePathVisual::ToggleZoneBlink, ZoneBlinkInterval, /*bLoop*/ true);
+	// Cubes : clignotent jusqu'à HideDetectionZone (début de la détection)
+	if (ZoneCubes->GetInstanceCount() > 0)
+	{
+		ZoneCubes->SetVisibility(true);
+		GetWorldTimerManager().SetTimer(ZoneBlinkTimer, this, &ACreaturePathVisual::ToggleZoneBlink, ZoneBlinkInterval, /*bLoop*/ true);
+	}
 }
 
 void ACreaturePathVisual::HideDetectionZone()
@@ -487,7 +495,7 @@ void ACreaturePathVisual::HideSpawnWarning()
 
 bool ACreaturePathVisual::IsDetectionZoneShown() const
 {
-	return ZoneCubes && ZoneCubes->GetInstanceCount() > 0;
+	return (ZoneCubes && ZoneCubes->GetInstanceCount() > 0) || (ZoneAlertMarks && ZoneAlertMarks->GetInstanceCount() > 0);
 }
 
 void ACreaturePathVisual::ToggleZoneBlink()

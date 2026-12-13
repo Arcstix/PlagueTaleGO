@@ -2,17 +2,23 @@
 # Le C++ (ACreaturePathVisual) le charge tout seul par son chemin si DA_Entity_Creature > Detection Alert Material est vide.
 #
 # À lancer DANS l'éditeur : Tools > Execute Python Script... > choisir ce fichier. Puis redémarrer la PIE.
-# Ne remplace jamais un asset existant : supprimer M_DetectionAlertMarks à la main pour régénérer.
+# Relançable : si M_DetectionAlertMarks existe déjà, son graphe est vidé puis reconstruit sur place (réglages par défaut).
 #
-# Signe (13/12/2026, demande GP) : une couronne de petits traits rouges en arc de cercle autour de la case, pendant le
-# tour où la zone de détection est affichée. Posé sur un plan à plat (UV du plan, centre = 0,5 ; 0,5).
+# Signe (13/12/2026, demande GP) : un anneau rouge en pointillés autour de la case, pendant le tour où la zone de
+# détection est affichée. Posé sur un plan à plat (UV du plan, centre = 0,5 ; 0,5).
+# Retouché le même jour (retour GP : « pas très rond ») : un seul rayon pour tous les traits (avant : rayon et longueur
+# au hasard par trait), traits réguliers, bords nets à l'échelle du pixel (fwidth) au lieu d'un flou fixe.
 # Calcul (nœud Custom, code HLSL plus bas ; Unlit, Additive : il ajoute de la lumière rouge, il ne masque rien) :
-#   - le cercle est coupé en ArcCount secteurs ; dans chacun, un trait d'arc de longueur et de position au hasard ;
-#   - chaque trait est à son propre rayon (Radius ± RadiusJitter / 2), d'épaisseur Thickness, bouts adoucis ;
-#   - la couronne tourne lentement (RotationSpeed, tours par seconde), chaque trait pulse et clignote au hasard
-#     (FlickerRate changements par seconde, FlickerAmount 0 = jamais éteint).
+#   - anneau de rayon Radius (1 = bord du plan) et d'épaisseur Thickness ;
+#   - coupé en DashCount traits égaux, chacun couvrant DashFill de sa part du cercle (le reste = espace) ;
+#   - les traits sont centrés sur les diagonales de la case (les espaces tombent sur les liens), par rapport aux axes
+#     du MONDE (calculés dans le matériau), donc quelle que soit la rotation du plan ; DashRotation les décale (degrés) ;
+#   - ils clignotent tous ensemble : BlinkRate clignotements par seconde, allumés BlinkDuty du temps,
+#     BlinkAmount 1 = complètement éteints entre deux (0 = fixes) ;
+#   - RotationSpeed (tours par seconde) les fait tourner si besoin (0 par défaut : immobiles).
 #   Emissive = AlertColor x AlertIntensity x traits
-# Le C++ donne à chaque case une rotation au hasard : les couronnes ne sont pas identiques.
+# Retouché une deuxième fois le même jour (demande GP) : 4 gros traits fixes qui clignotent (avant : 12 traits fins
+# qui tournaient, avec une pulsation et un léger clignotement au hasard par trait).
 
 import unreal
 
@@ -24,42 +30,50 @@ eal = unreal.EditorAssetLibrary
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 
 MARKS_HLSL = r"""
-// Position centrée : R = 0 au centre du plan, 1 au bord ; A = angle de 0 à 1
+// Position centrée : R = 0 au centre du plan, 1 au bord
 float2 P = UV - 0.5;
 float R = length(P) * 2.0;
-float A = frac(atan2(P.y, P.x) / 6.2831853 + 0.5 + Time * RotationSpeed);
 
-// Secteur du trait et ses valeurs au hasard (hash simple)
-float N = max(ArcCount, 1.0);
-float Seg = floor(A * N);
-float H1 = frac(sin(Seg * 12.9898 + 1.3) * 43758.5453);
-float H2 = frac(sin(Seg * 78.233 + 4.1) * 43758.5453);
-float H3 = frac(sin(Seg * 39.425 + 7.7) * 43758.5453);
-
-// Position dans le secteur et longueur du trait
-float Local = frac(A * N);
-float Len = lerp(MinArc, MaxArc, H1);
-float Start = H2 * (1.0 - Len);
-float T = (Local - Start) / max(Len, 0.001);
-if (T < 0.0 || T > 1.0)
+// Direction de l'axe X du MONDE dans les UV du plan, tirée des dérivées écran (le plan est plat : UV et monde sont
+// liés par une transformation linéaire). Les traits sont ainsi placés par rapport aux axes du plateau, quelle que
+// soit la rotation donnée au plan par le code
+float2 dWx = ddx(WorldPos.xy);
+float2 dWy = ddy(WorldPos.xy);
+float2 dUx = ddx(UV);
+float2 dUy = ddy(UV);
+float Det = dWx.x * dWy.y - dWy.x * dWx.y;
+float AxisAngle = 0.0;
+if (abs(Det) > 1e-10)
 {
-	return 0.0;
+	float2 WorldXInUV = (dUx * dWy.y - dUy * dWx.y) / Det;
+	AxisAngle = atan2(WorldXInUV.y, WorldXInUV.x);
 }
-// Bouts adoucis
-float Ends = smoothstep(0.0, 0.15, T) * smoothstep(0.0, 0.15, 1.0 - T);
 
-// Trait fin à son propre rayon
-float Rad = Radius + (H3 - 0.5) * RadiusJitter;
-float D = abs(R - Rad);
-float Stroke = 1.0 - smoothstep(Thickness * 0.5, Thickness * 0.5 + 0.012, D);
+// A = angle de 0 à 1 à partir de l'axe X du monde, plus la rotation réglable (DashRotation, en degrés) et la
+// rotation animée (RotationSpeed, tours par seconde)
+float A = frac((atan2(P.y, P.x) - AxisAngle) / 6.2831853 + DashRotation / 360.0 + Time * RotationSpeed);
 
-// Pulsation douce et clignotement au hasard, propres à chaque trait
-float Pulse = 0.75 + 0.25 * sin(Time * PulseSpeed + H2 * 6.2831853);
-float FlickStep = floor(Time * FlickerRate + H1 * 7.0);
-float On = step(0.3, frac(sin(Seg * 91.7 + FlickStep * 17.13) * 43758.5453));
-float Flicker = lerp(1.0, On, FlickerAmount);
+// Largeur d'un pixel (en unités de R) : bords nets quelle que soit la distance de la caméra.
+// Calculée sur R, sans saut (contrairement à l'angle, qui saute de 1 à 0 à la jointure du cercle)
+float AAr = max(fwidth(R), 0.0005);
 
-return Stroke * Ends * Pulse * Flicker;
+// Anneau : un seul rayon pour tous les traits, donc un cercle bien rond
+float Ring = 1.0 - smoothstep(-AAr, AAr, abs(R - Radius) - Thickness * 0.5);
+
+// Traits : DashCount périodes égales, un trait centré dans chacune (A = 0 sur l'axe X du monde, donc avec 4 traits
+// et DashRotation = 0 : centrés sur les diagonales de la case). Largeur d'un pixel convertie en unités de période
+float N = max(round(DashCount), 1.0);
+float Local = frac(A * N);
+float AAa = max(AAr / max(R, 0.001) / 6.2831853 * N, 0.0005);
+float Dash = 1.0 - smoothstep(-AAa, AAa, abs(Local - 0.5) - DashFill * 0.5);
+
+// Clignotement de tous les traits ensemble : allumés pendant BlinkDuty de chaque cycle, avec des transitions
+// courtes (pas un simple on / off, qui ferait un effet « bug » à l'écran)
+float Phase = frac(Time * BlinkRate);
+float Lit = smoothstep(0.0, 0.06, Phase) * (1.0 - smoothstep(BlinkDuty, BlinkDuty + 0.06, Phase));
+float Blink = lerp(1.0 - BlinkAmount, 1.0, Lit);
+
+return Ring * Dash * Blink;
 """
 
 
@@ -91,10 +105,19 @@ def binary(material, expression_class, a, b, x, y):
 def build_material():
     material_path = f"{MATERIAL_DIR}/{MATERIAL_NAME}"
     if eal.does_asset_exist(material_path):
-        unreal.log_warning(f"[DetectionAlert] {material_path} existe déjà : réutilisé tel quel (le supprimer pour régénérer).")
-        return
-
-    material = asset_tools.create_asset(MATERIAL_NAME, MATERIAL_DIR, unreal.Material, unreal.MaterialFactoryNew())
+        # Graphe vidé puis reconstruit sur place : l'asset garde son chemin et ses références (supprimer un matériau
+        # chargé par l'éditeur échoue souvent)
+        material = eal.load_asset(material_path)
+        # delete_all_material_expressions laisse parfois des nœuds (constaté le 13/12/2026 : d'anciens paramètres
+        # gardaient leur valeur) : on supprime aussi les restants un par un
+        mel.delete_all_material_expressions(material)
+        for expression in mel.get_material_expressions(material):
+            mel.delete_material_expression(material, expression)
+        if mel.get_num_material_expressions(material) > 0:
+            unreal.log_warning(f"[DetectionAlert] {mel.get_num_material_expressions(material)} nœud(s) restent dans le graphe.")
+        unreal.log(f"[DetectionAlert] {material_path} existe déjà : graphe reconstruit sur place.")
+    else:
+        material = asset_tools.create_asset(MATERIAL_NAME, MATERIAL_DIR, unreal.Material, unreal.MaterialFactoryNew())
     material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
     # Affiché par un Instanced Static Mesh (un plan par case)
@@ -104,21 +127,21 @@ def build_material():
     sources = [
         ("UV", add_node(material, unreal.MaterialExpressionTextureCoordinate, -1100, -600)),
         ("Time", add_node(material, unreal.MaterialExpressionTime, -1100, -500)),
+        ("WorldPos", add_node(material, unreal.MaterialExpressionWorldPosition, -1100, -700)),
         # Forme (réglable dans une instance de ce matériau)
-        ("ArcCount", scalar(material, "ArcCount", 9.0, -1100, -400)),           # nombre de traits autour de la case
-        ("MinArc", scalar(material, "MinArc", 0.25, -1100, -300)),              # longueur d'un trait, en part de son secteur
-        ("MaxArc", scalar(material, "MaxArc", 0.55, -1100, -200)),
-        ("Radius", scalar(material, "Radius", 0.78, -1100, -100)),              # rayon des traits (1 = bord du plan)
-        ("RadiusJitter", scalar(material, "RadiusJitter", 0.14, -1100, 0)),     # écart de rayon entre les traits
-        ("Thickness", scalar(material, "Thickness", 0.022, -1100, 100)),        # épaisseur d'un trait (même unité)
-        ("RotationSpeed", scalar(material, "RotationSpeed", 0.04, -1100, 200)), # tours par seconde (0 = immobile)
-        ("PulseSpeed", scalar(material, "PulseSpeed", 6.0, -1100, 300)),
-        ("FlickerRate", scalar(material, "FlickerRate", 5.0, -1100, 400)),      # changements par seconde
-        ("FlickerAmount", scalar(material, "FlickerAmount", 0.6, -1100, 500)),  # 0 = jamais éteint, 1 = s'éteint franchement
+        ("DashCount", scalar(material, "DashCount", 4.0, -1100, -400)),         # nombre de traits autour de la case
+        ("DashFill", scalar(material, "DashFill", 0.6, -1100, -300)),           # part de chaque période couverte par le trait (0-1)
+        ("Radius", scalar(material, "Radius", 0.8, -1100, -200)),               # rayon de l'anneau (1 = bord du plan)
+        ("Thickness", scalar(material, "Thickness", 0.08, -1100, -100)),        # épaisseur des traits (même unité)
+        ("RotationSpeed", scalar(material, "RotationSpeed", 0.0, -1100, 200)),  # tours par seconde (0 = immobile)
+        ("DashRotation", scalar(material, "DashRotation", 0.0, -1100, 100)),    # degrés ; 0 = traits sur les diagonales de la case
+        ("BlinkRate", scalar(material, "BlinkRate", 1.5, -1100, 300)),          # clignotements par seconde
+        ("BlinkDuty", scalar(material, "BlinkDuty", 0.55, -1100, 400)),         # part du cycle où les traits sont allumés
+        ("BlinkAmount", scalar(material, "BlinkAmount", 1.0, -1100, 500)),      # 1 = éteints entre deux, 0 = fixes
     ]
 
     custom = add_node(material, unreal.MaterialExpressionCustom, -500, 0)
-    custom.set_editor_property("description", "Alert arcs")
+    custom.set_editor_property("description", "Alert dashed ring")
     custom.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     custom.set_editor_property("code", MARKS_HLSL)
     inputs = []
@@ -145,7 +168,7 @@ def build_material():
 
     mel.recompile_material(material)
     eal.save_asset(material_path)
-    unreal.log(f"[DetectionAlert] {material_path} créé : signe d'alerte des cases de la prochaine détection.")
+    unreal.log(f"[DetectionAlert] {material_path} prêt : signe d'alerte des cases de la prochaine détection.")
 
 
 build_material()

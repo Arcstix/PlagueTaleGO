@@ -150,6 +150,21 @@ void ABlueDustVisual::SetShake(float Amplitude, float BlendTime)
 	SetActorTickEnabled(true);   // au moins un Tick pour envoyer la nouvelle valeur au Niagara
 }
 
+void ABlueDustVisual::SetDim(float Amount, float BlendTime)
+{
+	Amount = FMath::Clamp(Amount, 0.f, 1.f);
+	if (FMath::IsNearlyEqual(Amount, DimTarget))
+	{
+		return;
+	}
+	DimFrom = DimCurrent;
+	DimTarget = Amount;
+	DimBlendDuration = FMath::Max(BlendTime, 0.f);
+	DimBlendElapsed = 0.f;
+	bDimBlending = true;
+	SetActorTickEnabled(true);   // le Tick fait la transition, puis se coupe seul
+}
+
 // ---------------------------------------------------------------------------
 // Animation
 // ---------------------------------------------------------------------------
@@ -225,10 +240,22 @@ void ABlueDustVisual::Tick(float DeltaSeconds)
 		}
 	}
 
-	PushParameters();   // envoie aussi l'amplitude du tremblement
+	if (bDimBlending)
+	{
+		DimBlendElapsed += DeltaSeconds;
+		const float BlendAlpha = DimBlendDuration > KINDA_SMALL_NUMBER ? FMath::Clamp(DimBlendElapsed / DimBlendDuration, 0.f, 1.f) : 1.f;
+		DimCurrent = FMath::Lerp(DimFrom, DimTarget, BlendAlpha);
+		if (BlendAlpha >= 1.f)
+		{
+			DimCurrent = DimTarget;
+			bDimBlending = false;
+		}
+	}
 
-	// Segment complet et transition du tremblement finie : le Niagara garde la dernière valeur envoyée, plus besoin du Tick
-	if ((Phase == EPhase::Idle || Phase == EPhase::Inactive) && !bShakeBlending)
+	PushParameters();   // envoie aussi l'amplitude du tremblement et le pâlissement
+
+	// Segment complet et transitions finies : le Niagara garde la dernière valeur envoyée, plus besoin du Tick
+	if ((Phase == EPhase::Idle || Phase == EPhase::Inactive) && !bShakeBlending && !bDimBlending)
 	{
 		SetActorTickEnabled(false);
 	}
@@ -303,7 +330,7 @@ void ABlueDustVisual::PushParameters()
 	}
 	if (!AlphaParameter.IsNone())
 	{
-		Effect->SetVariableFloat(AlphaParameter, Alpha);
+		Effect->SetVariableFloat(AlphaParameter, Alpha * (1.f - DimCurrent));   // pâlie pendant une aspiration
 	}
 	if (!ShakeParameter.IsNone())
 	{

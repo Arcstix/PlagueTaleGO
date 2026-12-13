@@ -95,6 +95,7 @@ Accès : `GameFlow->GetPlayerPawn()->GetBlueDustTrail()` (`APlayerPawn`, include
 | Bloquer sans effacer | `AddEmissionBlocker(Source)` / `RemoveEmissionBlocker(Source)` / `IsEmissionBlocked()` (plusieurs bloqueurs cumulables) |
 | Changer X en jeu | `SetTrailLength(N)` (raccourcit les traces existantes, jamais ne les rallonge ; 0 = tout retirer) |
 | Effet visuel sur la trace | `SetTrailShake(Source, Amplitude, BlendTime)` : toutes les traces (même celles posées ensuite) tremblent avec la plus forte demande en cours ; 0 = la source retire sa demande. Utilisé par le Ver (11/12/2026). Aucune trace modifiée |
+| Pâlir des traces / partir de la trace | `SetTraceDim(Source, Cases, Force, BlendTime)` : les traces de ces cases pâlissent (0 = normale, 1 = invisibles ; la plus forte demande qui les vise) ; Force 0 = la source retire sa demande. `GetTraceSegment(Case, Début, Fin)` : extrémités du segment affiché. Utilisés par le Ver pendant son aspiration (13/12/2026). Aucune trace modifiée |
 | Réagir | `OnTraceAdded(Trace)`, `OnTraceRemoved(Trace, Reason)`, `OnTrailUpdated(Trail)`, `OnEmissionBlockedChanged(bBlocked)` |
 
 ## 6. Recettes
@@ -140,7 +141,7 @@ absent ou **d'un autre type** est ignoré sans message (piège rencontré : vér
 | `SegmentBoxSize` | Vector | Boîte d'apparition alignée monde : longueur + `Box Width`, épaisseur `Box Thickness` | *Shape Location* (Box) > Box Size |
 | `SegmentMaskSize` | Vector | Même empreinte, hauteur 2 × `Mask Height` | *Kill Particles in Volume* (Box, tue à l'extérieur) |
 | `SegmentLength` | Float | Longueur actuelle (cm) | Optionnel : Spawn Rate proportionnel |
-| `TrailAlpha` | Float | 1, puis 1 → 0 pendant le fondu final | *Scale Color* > Scale Alpha (tous les émetteurs) |
+| `TrailAlpha` | Float | 1, puis 1 → 0 pendant le fondu final ; multiplié par 1 − pâlissement (`SetTraceDim`) | *Scale Color* > Scale Alpha (tous les émetteurs) |
 | `LifetimeRatio` | Float | Durée restante / `TrailLength` (1 = neuve) | Inutilisé directement (sert à calculer `DustDensity`) |
 | `DustDensity` | Float | Densité du segment : 1 pour la trace la plus proche du joueur, jusqu'à `Oldest Density` (0,3) pour la plus ancienne (11/12/2026). Calculée depuis la proximité `(RemainingLifetime - 1) / (TrailLength - 1)` (pas `LifetimeRatio`, qui ne descend qu'à 0,5 avec X = 2 : écart invisible) | *Spawn Rate* > Spawn Probability (tous les émetteurs) |
 | `DustSize` | Float | Facteur de taille du segment : 1 pour la trace la plus proche du joueur, jusqu'à `Oldest Size` (0,75 ; 0,5 trop petit) pour la plus ancienne (11/12/2026), même courbe que `DustDensity` | *Initialize Particle* > Sprite Size multiplié par ce paramètre (tous les émetteurs) |

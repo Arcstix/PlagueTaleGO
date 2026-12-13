@@ -69,6 +69,89 @@ void APlayerPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);   // déplacement de case (ABoardPawn), s'il y en a un
 
+	TickRefusedShake(DeltaSeconds);
+	TickAspirationLean(DeltaSeconds);
+
+	// ABoardPawn coupe le Tick à la fin d'un déplacement : on le garde tant qu'un effet visuel est en cours
+	SetActorTickEnabled(IsMoving() || bRefusedShaking || bLeaning);
+}
+
+void APlayerPawn::StartAspirationLean(const AActor* Source, float Strength)
+{
+	Strength = FMath::Clamp(Strength, 0.f, 1.f);
+	if (!Source || AspirationLeanAngle <= 0.f || Strength <= 0.f)
+	{
+		return;
+	}
+	// Déjà penché : seule la source change. Sinon, la rotation actuelle devient la rotation de repos
+	if (!bLeaning)
+	{
+		LeanBaseRotation = GetActorRotation();
+		LeanEnvelope = 0.f;
+		LeanElapsed = 0.f;
+	}
+	LeanSource = Source;
+	bLeaning = true;
+	LeanTarget = Strength;
+	SetActorTickEnabled(true);
+}
+
+void APlayerPawn::StopAspirationLean(const AActor* Source)
+{
+	// Une autre Créature a pris la main : c'est elle qui l'arrêtera
+	if (LeanSource.IsValid() && LeanSource.Get() != Source)
+	{
+		return;
+	}
+	LeanTarget = 0.f;   // le Tick le redresse, puis remet exactement la rotation de repos
+}
+
+void APlayerPawn::TickAspirationLean(float DeltaSeconds)
+{
+	if (!bLeaning)
+	{
+		return;
+	}
+	LeanElapsed += DeltaSeconds;
+
+	// Force : glisse vers la force demandée (BlendIn pour monter, BlendOut pour descendre, temps pour un écart de 1)
+	const float BlendTime = (LeanTarget > LeanEnvelope) ? AspirationLeanBlendInTime : AspirationLeanBlendOutTime;
+	LeanEnvelope = FMath::FInterpConstantTo(LeanEnvelope, LeanTarget, DeltaSeconds, 1.f / FMath::Max(BlendTime, 0.01f));
+	if (LeanTarget <= 0.f && LeanEnvelope <= 0.f)
+	{
+		bLeaning = false;
+		SetActorRotation(LeanBaseRotation);   // exactement comme avant
+		return;
+	}
+
+	// Direction horizontale vers la Créature, suivie à chaque image (gardée si elle disparaît)
+	if (LeanSource.IsValid())
+	{
+		const FVector Direction = (LeanSource->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+		if (!Direction.IsNearlyZero())
+		{
+			LeanDirection = Direction;
+		}
+	}
+
+	// Angle : tiré vers la Créature, avec un tremblement (bruit de Perlin) et des à-coups de résistance
+	// (redressement rapide en demi-sinus au début de chaque cycle, puis il se fait reprendre)
+	const float Tremble = 1.f + AspirationLeanTrembleAmount * FMath::PerlinNoise1D(LeanElapsed * AspirationLeanTrembleFrequency);
+	const float Interval = FMath::Max(AspirationLeanResistInterval, 0.1f);
+	const float Phase = FMath::Fmod(LeanElapsed, Interval) / Interval;
+	const float Share = FMath::Clamp(AspirationLeanResistShare, 0.05f, 1.f);
+	const float Resist = (Phase < Share) ? FMath::Sin(PI * Phase / Share) : 0.f;
+	const float Angle = LeanEnvelope * AspirationLeanAngle * Tremble * (1.f - AspirationLeanResistAmount * Resist);
+
+	// Rotation autour de l'axe horizontal perpendiculaire à la direction : le haut du pion part vers la Créature
+	// (le pivot du pion est à ses pieds, posé sur la case)
+	const FVector Axis = FVector::CrossProduct(FVector::UpVector, LeanDirection).GetSafeNormal();
+	const FQuat Lean(Axis, FMath::DegreesToRadians(Angle));
+	SetActorRotation(Lean * LeanBaseRotation.Quaternion());
+}
+
+void APlayerPawn::TickRefusedShake(float DeltaSeconds)
+{
 	if (!bRefusedShaking)
 	{
 		return;
@@ -84,7 +167,6 @@ void APlayerPawn::Tick(float DeltaSeconds)
 	if (RefusedShakeElapsed >= Duration)
 	{
 		StopRefusedShake();
-		SetActorTickEnabled(false);   // ABoardPawn ne garde le Tick que pendant un déplacement
 		return;
 	}
 

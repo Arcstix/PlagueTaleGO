@@ -6,6 +6,7 @@
 #include "BoardEntityType.h"
 #include "PlagueTaleGO/Camera/BoardCameraTypes.h"   // FBoardCameraImpact : struct en UPROPERTY, doit être connue
 #include "PlagueTaleGO/Entities/Creature/PlayerAspirationGhost.h"   // FPlayerAspirationGhostSettings (idem)
+#include "PlagueTaleGO/Entities/Creature/CreatureAspirationFX.h"     // FCreatureAspirationFXSettings (idem)
 #include "CreatureEntityType.generated.h"
 
 class UStaticMesh;
@@ -173,6 +174,12 @@ class PLAGUETALEGO_API UCreatureEntityType : public UBoardEntityType
 		ToolTip = "Vector parameter of Path Link Material set to Chase Later Link Color for the later-turn links. None = same color as the red links."))
 	FName ChaseLaterLinkColorParameter = TEXT("NeonColor");
 
+	// Cubes clignotants sur les cases de la zone pendant le tour d'alerte. Retirés le 13/12/2026 (demande GP) : le signe
+	// d'alerte (Detection Alert Marks) suffit. Cocher pour les remettre
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Show blinking cubes on the detection zone cells during the warning turn (off: only the alert sign is shown)."))
+	bool bDetectionZoneCubes = false;
+
 	// Matériau des cubes de la zone de détection (rouge transparent)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
 		ToolTip = "Material of the detection zone cubes (translucent red), shown during the player's turn before a detection."))
@@ -286,6 +293,41 @@ class PLAGUETALEGO_API UCreatureEntityType : public UBoardEntityType
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
 		ClampMin = "0", ToolTip = "Aspiration strength when nothing is detected (a bit weaker)."))
 	float DetectionParticlesEmptyStrength = 0.25f;
+
+	// Arrêt sur image (hit-stop) quand la détection trouve le joueur ou une trace (13/12/2026, demande GP) : le temps
+	// du jeu ralentit presque à l'arrêt un court instant, puis tout repart d'un coup. Rien à vide
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "Hit-stop when the detection finds the player or a trace: game time almost freezes for a moment, then everything starts at once. Not on an empty detection."))
+	bool bDetectionHitStop = true;
+
+	// Durée réelle de l'arrêt (secondes, pas ralenties)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bDetectionHitStop",
+		ClampMin = "0.01", ClampMax = "1", Units = "Seconds", ToolTip = "Real duration of the hit-stop."))
+	float DetectionHitStopDuration = 0.2f;
+
+	// Vitesse du temps pendant l'arrêt (1 = normale, 0,05 = presque figé)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bDetectionHitStop",
+		ClampMin = "0.01", ClampMax = "1", ToolTip = "Game speed during the hit-stop (1 = normal, 0.05 = almost frozen)."))
+	float DetectionHitStopTimeDilation = 0.05f;
+
+	// Le joueur penche vers elle par à-coups pendant l'aspiration qui le trouve, lui ou sa trace (13/12/2026, demande GP).
+	// Réglages de l'inclinaison : BP_PlayerPawn > Board|Feedback > Aspiration Lean *
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (
+		ToolTip = "The player leans toward the creature, with resisting jerks: fully while the detection aspiration that found them (or their trace) lasts, less during the chase and the pre-aspiration turn. Lean settings: BP_PlayerPawn > Board|Feedback > Aspiration Lean."))
+	bool bPlayerAspirationLean = true;
+
+	// Force de l'inclinaison pendant toute la poursuite, en dehors de l'aspiration de la détection (13/12/2026, demande GP :
+	// « beaucoup moins grande »). Part de l'angle du joueur (1 = comme pendant l'aspiration). 0 = rien
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bPlayerAspirationLean",
+		ClampMin = "0", ClampMax = "1",
+		ToolTip = "Lean strength during the whole chase, outside the detection aspiration, as a share of the full lean (1 = same as the aspiration). 0 = none."))
+	float ChaseLeanStrength = 0.3f;
+
+	// Force de l'inclinaison pendant le tour d'alerte (pré-aspiration blanche, 13/12/2026, demande GP). 0 = rien
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bPlayerAspirationLean",
+		ClampMin = "0", ClampMax = "1",
+		ToolTip = "Lean strength during the warning turn (white pre-aspiration), as a share of the full lean. 0 = none."))
+	float InhaleLeanStrength = 0.2f;
 
 	// Petite aspiration continue pendant toute la poursuite (demande GP, 11/12/2026) : inspirée de l'aspiration à vide
 	// (même Niagara ; couleur : Chase Aspiration Color, bleu de la trace depuis le 12/12/2026), mais bien plus faible et sur une zone plus courte, relancée à intervalle
@@ -581,6 +623,13 @@ class PLAGUETALEGO_API UCreatureEntityType : public UBoardEntityType
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Visuals", meta = (EditCondition = "bPlayerGhost",
 		ToolTip = "Look and motion of the aspirated double."))
 	FPlayerAspirationGhostSettings PlayerGhost;
+
+	// Lisibilité des aspirations (13/12/2026, demande GP) : rythme en inspirations, trace qui se décolle et pâlit,
+	// gueule qui avale, air qui se trouble, traînées au sol, lumières qui faiblissent, fils blancs de la pré-aspiration.
+	// Appliqué par UCreatureAspirationFXComponent (et ACreaturePawn pour les particules). Feedback seul
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Creature|Aspiration", meta = (
+		ToolTip = "Readability of the aspirations: inhale pulses, peeling and fading trace, swallowing mouth (flash + light), heat haze, ground streaks, dimming lights, white threads of the pre-aspiration. Feedback only."))
+	FCreatureAspirationFXSettings AspirationFX;
 
 	// Apparition (demande GP, 11/12/2026) : gros tremblement + petit zoom de la caméra tourné vers elle,
 	// à chaque fois qu'elle sort de son trou (Spawn)

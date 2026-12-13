@@ -18,6 +18,8 @@ class UNiagaraComponent;
 class UGameFlowState;
 class ABoardCameraRig;
 class UCreatureBodyComponent;
+class UCreatureAspirationFXComponent;
+class UNiagaraSystem;
 class USkeletalMeshComponent;
 class UMeshComponent;
 class APlayerAspirationGhost;
@@ -180,6 +182,11 @@ protected:
 	// Corps visible (spline et piques), réglé par son Style dans le BP
 	UPROPERTY(VisibleAnywhere, Category = "Creature")
 	TObjectPtr<UCreatureBodyComponent> BodyVisual;
+
+	// Effets de lisibilité des aspirations (éclat de la gueule, distorsion, traînées au sol, lumières, traces pâlies),
+	// réglés dans DA_Entity_Creature > Creature|Aspiration (13/12/2026)
+	UPROPERTY(VisibleAnywhere, Category = "Creature")
+	TObjectPtr<UCreatureAspirationFXComponent> AspirationFX;
 
 	// Tête animée : Skeletal Mesh (et son Anim Blueprint) réglés dans le BP. Attachée à la racine (Mesh),
 	// elle suit donc les déplacements et l'orientation de la Créature. Vide = la tête reste le Static Mesh de la racine.
@@ -350,8 +357,9 @@ private:
 
 	// Particules de chaque case de la zone vers la Créature (l'aspiration). Couleur selon le résultat global :
 	// toute la zone en bleu si le joueur ou une trace est dans la zone, toute la zone en gris sinon.
-	// La poussière bleue du joueur tremble tant qu'un de ces effets est en vie
-	void PlayDetectionParticles(const TArray<ABoardNode*>& Zone, const ABoardNode* PlayerNode,
+	// La poussière bleue du joueur tremble tant qu'un de ces effets est en vie.
+	// Center : case d'où part la zone (pour arrêter l'aspiration au joueur, Aspiration FX > Stop At Player)
+	void PlayDetectionParticles(const TArray<ABoardNode*>& Zone, const ABoardNode* Center, const ABoardNode* PlayerNode,
 		const UBlueDustTrailComponent* Trail);
 
 	// Un effet d'aspiration a fini (UNiagaraComponent::OnSystemFinished, délégué dynamique : UFUNCTION obligatoire).
@@ -365,6 +373,20 @@ private:
 
 	// Effets d'aspiration encore en vie, comptés seulement quand la détection a trouvé le joueur et/ou une trace
 	int32 ActiveDetectionEffects = 0;
+
+	// --- Arrêt sur image et joueur qui penche (13/12/2026, demande GP, feedback seul) ---
+
+	// Arrêt sur image : temps global ralenti (DetectionHitStopTimeDilation) pendant DetectionHitStopDuration secondes réelles
+	void PlayDetectionHitStop();
+	void EndDetectionHitStop();
+	FTimerHandle HitStopTimer;
+	bool bHitStopActive = false;
+
+	// Demande l'inclinaison du joueur vers elle, à la force du moment : pleine pendant l'aspiration qui a trouvé quelque
+	// chose (ActiveDetectionEffects > 0), ChaseLeanStrength pendant la poursuite, InhaleLeanStrength pendant la
+	// pré-aspiration, rien sinon. Appelée au début de UpdateDustShake (mêmes moments) et par SetInhaleAspiration
+	void UpdatePlayerLean();
+	float RequestedPlayerLean = 0.f;
 
 	// Tous les effets de l'aspiration de la détection (trouvé ou à vide), coupés à la fin du tour du joueur
 	TArray<TWeakObjectPtr<UNiagaraComponent>> DetectionEffects;
@@ -397,8 +419,15 @@ private:
 	TArray<TWeakObjectPtr<UNiagaraComponent>> ChaseAspirationEffects;
 
 	// Commun à la poursuite et au tour d'alerte : une salve de petits effets d'aspiration devant, à droite et à gauche
-	// de la tête (réglages Chase Aspiration *), dans la couleur donnée. Les effets créés sont ajoutés à Effects
-	void SpawnMiniAspiration(const FLinearColor& Color, TArray<TWeakObjectPtr<UNiagaraComponent>>& Effects);
+	// de la tête (réglages Chase Aspiration *), dans la couleur donnée. Les effets créés sont ajoutés à Effects.
+	// SystemOverride : Niagara à utiliser à la place de celui des petites aspirations (ex. fils blancs du tour d'alerte).
+	// bChase : salve de la poursuite, sur une seule direction (les prochaines cases du chemin vers le joueur, arrêt sur lui)
+	// et accrochée à la Créature (elle avance avec elle, sa cible suit la gueule)
+	void SpawnMiniAspiration(const FLinearColor& Color, TArray<TWeakObjectPtr<UNiagaraComponent>>& Effects,
+		UNiagaraSystem* SystemOverride = nullptr, bool bChase = false);
+
+	// Point de départ de l'effet de la case du joueur : un peu devant lui, côté Créature (Aspiration FX > Player Stop Distance)
+	FVector GetPlayerStopLocation(const ABoardNode* PlayerNode) const;
 
 	// Arrête d'émettre les effets encore en vie (les particules déjà nées finissent leur vie), puis vide la liste
 	static void DeactivateMiniAspiration(TArray<TWeakObjectPtr<UNiagaraComponent>>& Effects);

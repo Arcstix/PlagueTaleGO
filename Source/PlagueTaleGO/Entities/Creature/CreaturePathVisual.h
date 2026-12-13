@@ -145,6 +145,8 @@ private:
 	float ZoneCubeWidth = 0.f;
 	float ZoneCubeHeight = 30.f;
 	float ZoneBlinkInterval = 0.4f;
+	// Cubes clignotants de la zone affichés (Data Asset > Detection Zone Cubes ; non par défaut depuis le 13/12/2026)
+	bool bZoneCubesEnabled = false;
 	// Signe d'alerte : taille du plan (cm, 0 = pas de signe) et hauteur au-dessus de la case
 	float AlertMarkSize = 0.f;
 	float AlertMarkZOffset = 2.f;

@@ -110,19 +110,25 @@ Les cubes des points de détection (`DetectionCubes` de `ACreaturePathVisual`) p
 
 ## Signe d'alerte des cases de la prochaine détection
 
-Pendant le tour où la zone de détection est affichée, chaque case de la zone porte une **couronne de petits traits
-rouges en arc** (13/12/2026, demande GP, d'après une capture du jeu). Feedback seul.
+Pendant le tour où la zone de détection est affichée, chaque case de la zone porte **4 gros traits rouges en arc**
+autour d'elle, qui clignotent (13/12/2026, demande GP, d'après une capture du jeu). Feedback seul.
 - `ACreaturePathVisual::ShowDetectionZone` ajoute un plan à plat par case dans `ZoneAlertMarks` (ISM, plan du moteur,
-  tourné au hasard pour que les couronnes diffèrent), `HideDetectionZone` les retire. Pas de clignotement par le code :
-  le matériau s'anime seul (rotation lente, pulsation, clignotement au hasard de chaque trait).
+  même orientation partout), `HideDetectionZone` les retire. Pas de clignotement par le code : le matériau s'anime seul.
 - Matériau `M_DetectionAlertMarks` (Unlit, Additive, nœud Custom), généré par `Scripts/Python/create_detection_alert_material.py`,
-  chargé par son chemin si `Detection Alert Material` est vide. Réglages de forme dans une instance : `ArcCount`, `MinArc` /
-  `MaxArc`, `Radius`, `RadiusJitter`, `Thickness`, `RotationSpeed`, `PulseSpeed`, `FlickerRate`, `FlickerAmount`,
-  `AlertColor`, `AlertIntensity`.
+  chargé par son chemin si `Detection Alert Material` est vide. Script relançable : il reconstruit le graphe sur place.
+  Réglages de forme dans une instance : `DashCount` (4), `DashFill` (0,6), `Radius` (0,8), `Thickness` (0,08),
+  `RotationSpeed` (0 = immobile), `DashRotation` (degrés, 0 = traits sur les diagonales de la case), `BlinkRate` (1,5 / s), `BlinkDuty` (0,55 du cycle allumé), `BlinkAmount`
+  (1 = éteints entre deux), `AlertColor`, `AlertIntensity`.
+  Historique du 13/12/2026 (demandes GP) : traits de rayon et de longueur au hasard ; puis (« pas très rond ») anneau de
+  12 pointillés réguliers qui tourne, bords nets (`fwidth`) ; puis **4 gros traits fixes, centrés sur les diagonales de la
+  case, qui clignotent ensemble**. Le plan n'est plus tourné au hasard par case (les espaces tombent sur les liens).
+  L'angle des traits est mesuré depuis l'axe X du **monde**, retrouvé dans le matériau par les dérivées écran
+  (`ddx` / `ddy` de la position monde et des UV) : la rotation du plan n'a aucun effet sur eux.
 - Réglages : `DA_Entity_Creature` > Creature|Visuals > `Detection Alert Marks` (case), `Detection Alert Material`,
   `Detection Alert Cell Fill` (0,8 case), `Detection Alert Z Offset` (2 cm).
-- Remarque : `Detection Zone Material` (cubes clignotants) était vide dans `DA_Entity_Creature` au 13/12/2026 : la zone
-  n'était donc pas visible avant ce signe.
+- Cubes clignotants de la zone (`ZoneCubes`) **retirés** le 13/12/2026 (demande GP) : seul ce signe montre la zone.
+  `Detection Zone Cubes` (case, décochée par défaut) les remet ; `Detection Zone Material` était vide, ils s'affichaient
+  donc avec le matériau par défaut du moteur.
 
 ## Signe de danger avant la réapparition
 
@@ -248,6 +254,31 @@ aspiré ; on doit pouvoir confondre le double et le personnage. Feedback seul.
   Burst Interval 3,5 s, Shake Amplitude 9 cm, Rest Shake Amplitude 2,5 cm, Shake Frequency 30 ; renforcées deux fois
   le 13/12/2026 : 4 cm / 0,3 cm / 2 s, puis 6 cm / 1,5 cm / 2 s).
 - Première version (même jour, remplacée) : double décalé de 8 cm, aspiré sur 60 cm puis effacé en 2,4 s.
+
+## Arrêt sur image et joueur qui penche (détection)
+
+Pour donner du poids au souffle quand il trouve le joueur ou une trace (13/12/2026, demande GP). Feedback seul. Pas
+d'arrêt sur image pendant une détection à vide.
+- **Arrêt sur image** : `PlayDetectionParticles` → `PlayDetectionHitStop` (avant de lancer les effets) :
+  `UGameplayStatics::SetGlobalTimeDilation(Detection Hit Stop Time Dilation, 0,05)` pendant `Detection Hit Stop
+  Duration` (0,2 s réelles), puis retour à 1 (`EndDetectionHitStop`, aussi dans `EndPlay`). Le timer est compté en
+  temps ralenti : durée × dilatation. Tout le jeu est ralenti (particules, vague, caméra, pions).
+- **Le joueur penche vers elle** : `UpdatePlayerLean` (appelée au début de `UpdateDustShake`, donc aux mêmes moments,
+  et par `SetInhaleAspiration`) demande `APlayerPawn::StartAspirationLean(this, Force)`, puis `StopAspirationLean` :
+  - force 1 tant que `ActiveDetectionEffects > 0` (le gros tremblement de la poussière) ;
+  - sinon `Chase Lean Strength` (0,3) pendant toute la poursuite ;
+  - sinon `Inhale Lean Strength` (0,2) pendant la pré-aspiration (timer `InhaleAspirationTimer` actif) ;
+  - sinon rien. Le joueur glisse d'une force à l'autre (`Blend In / Out`). Aussi en poursuite et en pré-aspiration
+    depuis le 13/12/2026 (demande GP : « beaucoup moins grande » que pendant l'aspiration) ; il peut donc se déplacer
+    en penchant (le code C++ ne tourne pas le joueur pendant un déplacement ; si un BP le fait, le conflit vient de là). Côté joueur : rotation de l'acteur autour de ses pieds, vers la Créature,
+  avec un tremblement (Perlin) et des à-coups de résistance (redressement rapide en demi-sinus à chaque cycle) ;
+  rotation de repos remise exactement à la fin. Visuel seul. Le Tick du joueur reste actif tant qu'un effet est en cours
+  (`IsMoving() || bRefusedShaking || bLeaning`).
+- Réglages : `DA_Entity_Creature` > Creature|Visuals > `Detection Hit Stop` (case, durée, dilatation),
+  `Player Aspiration Lean` (case), `Chase Lean Strength`, `Inhale Lean Strength` ; `BP_PlayerPawn` > Board|Feedback > `Aspiration Lean *` (Angle 12°, Blend In 0,25 s,
+  Blend Out 0,5 s, Resist Interval 0,7 s, Resist Amount 0,6, Resist Share 0,25, Tremble Amount 0,2, Tremble Frequency 9).
+- Hypothèse : le pivot du pion joueur est à ses pieds (posé sur la case par `SnapToNode`). Sinon, il pivote autour de
+  son centre : réduire l'angle.
 
 ## Caméra à l'apparition
 
@@ -375,6 +406,92 @@ trop discrètes. Retirés aussi le même jour : bouffée à la détection, grain
   (Interval 0,4 s, Speed 220 cm/s, Travel 300 cm, Length 120 cm, Width 60 cm, Start Radius 20 cm, Height 50 cm, Wobble 25 cm,
   Shake 4 cm, Fade Time 0,3 s), `Chase Trail Dust*` (Chance 0,4, Flight Time 1,4 s, Acceleration 2,5, Height 5 cm),
   `Chase Dust Density` 0,8 et `Chase Dust Size` 0,7 (communs).
+
+### Lisibilité des aspirations (13/12/2026)
+
+Demande GP : rendre visibles **d'où partent** les aspirations, **où elles arrivent** et **leur rythme**. Feedback seul.
+Code : `UCreatureAspirationFXComponent` (`CreatureAspirationFX.h/.cpp`, composant `AspirationFX` créé dans le constructeur),
+appelé par `ACreaturePawn` ; particules restées dans `PlayDetectionParticles`. Réglages : `DA_Entity_Creature` >
+Creature|Aspiration > `Aspiration FX` (`FCreatureAspirationFXSettings`). Assets chargés par leur chemin si le champ est vide.
+- **Trace qui se décolle** (détection qui trouve quelque chose) : en plus des effets par case, `Trace Peel Effects Per Trace`
+  (3) effets resserrés (`Trace Peel Spread` 0,3) le long du segment affiché de chaque trace aspirée
+  (`UBlueDustTrailComponent::GetTraceSegment`). Les cases sans trace ni joueur gardent la couleur mais à
+  `Bare Cell Strength Scale` (0,3) de la force. Les traces aspirées pâlissent (`SetTraceDim`, `Trace Dim Amount` 0,75)
+  pendant l'aspiration, puis reviennent.
+- **Rythme en inspirations** : `NS_CreatureDetectionBreath` reçoit `User.PulseInterval` (`Pulse Interval` 0,7 s, même valeur
+  que `Aspiration Lean Resist Interval` du joueur) ; débit et attraction montent fort puis retombent à chaque cycle
+  (expressions sur Spawn Rate et Point Attraction Force, `Emitter.Age`).
+- **Gueule qui avale** : dans les Niagara de détection et de poursuite, les grains blanchissent, brillent et rétrécissent
+  en approchant de `User.TargetPosition` (300 cm). Éclat `NS_CreatureMouthFlash` (User `FlashColor`, `FlashScale` ; halo de
+  60 cm et 8 grains lents depuis le retour GP du 13/12/2026, avant 140 cm et 14 grains rapides : « cercle de grains trop
+  grand ») + lumière ponctuelle optionnelle (`MouthFlashLight`, `Mouth Flash Light Intensity`, **0 = coupée, par défaut**
+  depuis le même retour : « de trop » à 2500 lumens) : une fois par inspiration pendant la détection
+  (`Mouth Flash Phase` 0,9), un petit (`Chase Flash Scale` 0,35) après chaque bouffée de la poursuite (`Chase Flash Delay` 0,9 s).
+- **Courants** : émetteur `Streams` de `NS_CreatureDetectionBreath` (ruban de 16 cm, matériau `M_AspirationStream`
+  Intensity 6, couleur × 4 à 8 ; retour GP du 13/12/2026 « ne se voient pas assez » : avant 7 cm, × 3, × 1,5 à 4,5) : particules nées
+  au même point, sans bruit, donc sur une même ligne de courant qui spirale vers la gueule. `User.StreamAmount` envoyé par
+  le code : 1 seulement sur les cases du joueur ou d'une trace (peu de rubans), 0 ailleurs ; rien sous une force de 0,4.
+- **Air** : distorsion **sur la direction aspirée, de la case de départ jusqu'à la cible touchée** (13/12/2026, dernier
+  retour GP) : une par case de la ligne, depuis la Créature, jusqu'au joueur (point d'arrêt devant lui) ou jusqu'à la
+  trace la plus proche de cette ligne, jamais au-delà (`Haze Max Sources` 4 garde le début), à `Haze Forward` 1 entre la
+  gueule (0) et chaque point (1). Une seule direction avec `Single Direction`. Historique du même jour : une seule à 0,35
+  entre la gueule et le centre de la zone, puis une devant le joueur / sur chaque trace, puis seulement la case de départ. Ses particules **restent au départ** (attraction
+  vers la gueule 20, vitesse max 40 cm/s ; retour GP du même jour : à 160 / 500, elles finissaient autour du ver) et
+  s'affaiblissent en dégradé (alpha = réfraction : montée rapide puis (1 − âge)^1,6, vie 1,8 s, sphère 90 cm).
+  `NS_CreatureAspirationHaze` (matériau `M_AspirationHaze`, réfraction 2D, `Strength` 0,045 et
+  `Scale` 1,5 ; sprites 220–340 cm, 11/s ; renforcée le 13/12/2026, retour GP « peu visible » : avant 0,015, 2, 160–260 cm, 7/s) entre la gueule et la zone
+  (`Haze Forward` 0,35), arrêtée à la fin ; traînées au sol (decal `M_AspirationGroundStreak`, `Ground Streak *`,
+  orientées vers elle : si elles sont en travers, `Ground Streak Yaw Offset` = 90) ; lumières Movable / Stationary à moins de
+  `Light Dim Radius` (450 cm) d'une case de la zone baissées de `Light Dim Amount` (0,6), intensité d'origine remise
+  exactement à la fin (et dans `EndPlay`). Une autre feature qui changerait l'intensité d'une de ces lumières pendant ce temps
+  serait écrasée.
+- **Hiérarchie** : pré-aspiration = fils blancs `NS_CreatureInhaleThreads` (peu, lents, très étirés ; `Inhale Particles`) ;
+  poursuite = **version minimale de la détection** (13/12/2026, demande GP) : même Niagara (`Chase Particles`, vide =
+  `Detection Particles Found`, donc `NS_CreatureDetectionBreath`), mêmes inspirations (`PulseInterval`), tourbillon et
+  gueule qui avale, mais force, zone et échelle `Chase Aspiration *`, `StreamAmount` 0 (aucun courant) ; plus le petit
+  scintillement. Avant : bouffées de `NS_CreatureBreath`, qui reste le Niagara par défaut des mini-aspirations (`Mini
+  Aspiration Particles`) ; détection = tout le reste.
+  **Une seule direction, vers le joueur** (13/12/2026, demande GP) : la salve de poursuite (`SpawnMiniAspiration(…, bChase)`)
+  part des `Chase Range` (2) prochaines cases de `ChasePath` (le chemin vers le joueur ; sans chemin : tout droit devant),
+  et s'arrête sur le joueur s'il est l'une d'elles : l'effet de sa case part devant lui (`GetPlayerStopLocation`, mêmes
+  `Player Stop Distance` / `Player Cell Spread` que la détection). **Bouffées** (à-coups) toutes les `Chase Interval`
+  (0,7 s, rythme des à-coups du joueur) : chaque effet n'émet que `Chase Puff Duration` (0,4 s, une seule inspiration :
+  `PulseInterval` = cette durée) puis `Deactivate` (timer, lambda liée à la Créature) ; `Chase Effects Per Cell` 1.
+  Historique du 13/12/2026 : `Chase Aspiration Interval` 2 s (qui reste celui de la mini-aspiration blanche du tour
+  d'alerte), puis 0,4 s avec des salves de 2 s qui se chevauchaient (flux continu, trop de particules : retour GP). Effets **accrochés à
+  la Créature** (`SpawnSystemAttached`, KeepWorldPosition, échelle absolue) : ils avancent avec elle ; leur
+  `TargetPosition` suit la gueule à chaque image (`UCreatureAspirationFXComponent::FollowMouth`, Tick du composant tant
+  qu'un effet suivi vit). Scintillement : un éclat déjà prévu n'est plus repoussé par la salve suivante.
+- **Arrêt au joueur** (13/12/2026, demande GP) : si le joueur est dans la zone, sur **sa** ligne (même signe de décalage
+  en X et Y depuis la case de départ de la zone), les cases plus loin que lui n'ont aucun effet : ni particules, ni trace
+  décollée ou pâlie, ni traînée au sol, ni lumière baissée (zone visuelle `VisualZone` dans `PlayDetectionParticles`).
+  Les deux autres lignes ne changent pas. Visuel seul : `Detect` garde sa zone complète. Réglage `Stop At Player`.
+  Case du joueur attrapé : l'effet part `Player Stop Distance` (60 cm, max 90 % de la distance) devant lui, côté
+  Créature, dans une zone resserrée (`Player Cell Spread` 0,4) : l'aspiration va jusqu'à lui sans le traverser.
+  Force de la détection réussie baissée le même jour (`Detection Particles Found Strength` 1,5 → 1, demande GP).
+  **Seulement vers ce qu'elle a trouvé** (13/12/2026, demande GP) : seules les lignes (devant, droite, gauche, repérées
+  par les signes du décalage depuis Center) qui contiennent le joueur ou une trace aspirée gardent des effets ; les autres
+  lignes de la zone n'ont plus rien (`Only Found Directions`). `Bare Cell Strength Scale` ne vaut plus que pour les cases
+  vides de ces lignes. **Une seule direction** (même jour, `Single Direction`) : celle du joueur s'il est attrapé, sinon
+  celle de la trace la plus récente ; les traces des autres directions ne sont ni décollées, ni pâlies.
+- **Détection ratée** (13/12/2026, demande GP) : plus d'aspiration grise, seulement quelques grains blancs (`Miss Color`)
+  qui montent lentement du sol des cases à au plus `Miss Range` (2) cases de la Créature : `NS_CreatureDetectionMiss`
+  (Minimal, une fois 0,6 s, 8 grains/s soit environ 5 par case, 3–5,5 cm, couleur × 4, boîte 90 × 90 cm au sol, gravité
+  inversée 55 + traînée, vie 1,4–2,2 s, matériau `M_BlueDustParticle` ; `Miss Particles`). Retour GP du même jour (« pas
+  assez visibles ») : avant 18 grains/s, 1,2–2,5 cm, × 1,5, toute la zone.
+  `Miss Ground Particles` décoché = ancienne aspiration grise (`Detection Particles Empty`). Non compté dans `ActiveDetectionEffects`.
+- **Poussière autour de la tête** (13/12/2026, demande GP) : `NS_CreatureHeadDust` (copie de `NS_PlayerMarked`, même
+  contrat `SparkleRate` / `SparkleColor` / `BodySize`, espace local ; matériau `M_BlueDustParticle`, grains 1,2–2,8 cm,
+  vie 1,2–2 s, tourbillon 35, remous 5, attraction 40 vers le centre de la tête (Point Attraction, attracteur = origine de
+  la simulation locale, pas de Kill Radius), vitesse max 50). Attaché à la tête, centré sur sa boîte (× `Head Dust Box
+  Scale` 0,7), rotation et échelle absolues. Resserré le 13/12/2026 (retour GP : « plus proches, plus centrées ») : avant
+  boîte × 1,4, vie 1,6–2,8 s, tourbillon 45, remous 15, vitesse max 120, pas d'attraction. `UpdateHeadDust(Active, Chase)` appelée dans `BeginPlay` et
+  `UpdateChaseCameraImpact` : allumée tant qu'elle est active (ou seulement en poursuite : `Head Dust Only In Chase`),
+  extinction douce sinon. Réglages `Head Dust *` (Color, Rate 20/s).
+- Début : `StartDetectionFX` dans `PlayDetectionParticles` (seulement si elle trouve quelque chose). Fin : `StopDetectionFX`,
+  appelée par `UpdateDustShake` dès que le gros tremblement s'arrête (fin des effets, mort, fin du tour du joueur).
+- Matériaux générés par `Scripts/Python/create_aspiration_materials.py` (relançable). Niagara créés ou retouchés avec le
+  bridge Niagara, sans script.
 
 ### Pistes (non faites)
 
