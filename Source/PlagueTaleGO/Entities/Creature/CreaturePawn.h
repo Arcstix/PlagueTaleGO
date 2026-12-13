@@ -26,6 +26,7 @@ class APlayerAspirationGhost;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCreatureLifeStateChanged, ACreaturePawn*, Creature, ECreatureLifeState, NewState);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCreatureTurnFinished, ACreaturePawn*, Creature);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCreatureAnimStateChanged, ACreaturePawn*, Creature, ECreatureAnimState, NewState);
 
 /**
  * La Créature (appelée « Worm » ou « Ver » dans les anciens documents).
@@ -67,6 +68,20 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Creature")
 	ECreatureMode GetMode() const { return Mode; }
+
+	// État d'animation de la tête (Patrol, Detection Preparation, Detection, Chase), pour l'Anim Blueprint
+	UFUNCTION(BlueprintPure, Category = "Creature|Animation")
+	ECreatureAnimState GetAnimState() const { return AnimState; }
+
+	// Diffusé à chaque changement d'état d'animation (ex. lancer un montage au début de la détection)
+	UPROPERTY(BlueprintAssignable, Category = "Creature|Animation")
+	FOnCreatureAnimStateChanged OnAnimStateChanged;
+
+	// Appelé par UCreatureAnimInstance à la fin de l'animation de détection :
+	// l'état d'animation passe à Chase si la détection a trouvé le joueur ou de la poussière, sinon à Patrol.
+	// Purement visuel : la règle (Chase ou Patrol) est déjà décidée. Sans appel, le passage se fait à son tour suivant.
+	UFUNCTION(BlueprintCallable, Category = "Creature|Animation")
+	void NotifyDetectionAnimationFinished();
 
 	// Son point de spawn a été éclairé : elle meurt tout de suite si elle est sur le plateau,
 	// et ne réapparaîtra plus jamais
@@ -202,6 +217,15 @@ protected:
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
 	ECreatureMode Mode = ECreatureMode::Patrol;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Creature|Animation")
+	ECreatureAnimState AnimState = ECreatureAnimState::Patrol;
+
+	// Change l'état d'animation et diffuse OnAnimStateChanged s'il a changé
+	void SetAnimState(ECreatureAnimState NewState);
+
+	// Remet l'état d'animation en accord avec le mode (Patrol, Detecting → Detection Preparation, Chase)
+	void SyncAnimStateWithMode();
 	
 	// Tours ennemis à attendre avant de réapparaître (état Waiting)
 	UPROPERTY(VisibleInstanceOnly, Category = "Creature")
@@ -277,6 +301,10 @@ private:
 
 	// Facing = direction du pas From → To (si ce sont deux cases voisines)
 	void UpdateFacing(FIntPoint From, FIntPoint To);
+
+	// Tourne la tête vers la prochaine case prévue (Patrol : trajet, Chase : chemin dessiné).
+	// Ne fait rien en Detecting (la direction d'arrivée oriente la zone) ni s'il n'y a plus de case.
+	void FaceNextStep();
 
 	// Passe en mode Detecting sur Center (seulement depuis un point de détection du trajet)
 	void StartDetecting(ABoardNode* Center);

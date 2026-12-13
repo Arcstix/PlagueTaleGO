@@ -154,5 +154,4 @@ dans son `PreConstruct` / `SynchronizeProperties` et dans un abonnement à `OnTh
 ## 9. Questions ouvertes
 
 - Polices définitives, palette, textures et matériaux (GA).
-- Flèches ◀ ▶ des lignes d'option : `UButton` stylés dans le WBP, hors thème (les passer en icônes si besoin).
 - `WBP_LevelEnd` n'est pas navigable au clavier (pas un `UMenuScreenWidget`) : non demandé.

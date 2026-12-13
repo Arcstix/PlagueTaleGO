@@ -72,6 +72,7 @@ void ACreaturePawn::Spawn()
 	// Repart du début du trajet, sans détection ni poursuite en cours
 	PathIndex = 0;
 	Mode = ECreatureMode::Patrol;
+	SyncAnimStateWithMode();
 	DetectionTurnsLeft = 0;
 	DetectionCenter = nullptr;
 	ChaseTarget = nullptr;
@@ -195,6 +196,40 @@ void ACreaturePawn::SetLifeState(ECreatureLifeState NewState)
 	OnLifeStateChanged.Broadcast(this, LifeState);
 }
 
+void ACreaturePawn::SetAnimState(ECreatureAnimState NewState)
+{
+	if (AnimState == NewState)
+	{
+		return;
+	}
+	AnimState = NewState;
+	OnAnimStateChanged.Broadcast(this, AnimState);
+}
+
+void ACreaturePawn::NotifyDetectionAnimationFinished()
+{
+	// Seulement depuis l'état Detection : un appel en retard (déjà repassée en Chase, retirée…) ne change rien
+	if (AnimState == ECreatureAnimState::Detection && IsActive())
+	{
+		SyncAnimStateWithMode();   // Chase si quelque chose a été trouvé, sinon Patrol
+	}
+}
+
+void ACreaturePawn::SyncAnimStateWithMode()
+{
+	switch (Mode)
+	{
+	case ECreatureMode::Patrol:
+		SetAnimState(ECreatureAnimState::Patrol);
+		break;
+	case ECreatureMode::Detecting:
+		SetAnimState(ECreatureAnimState::DetectionPreparation);
+		break;
+	case ECreatureMode::Chase:
+		SetAnimState(ECreatureAnimState::Chase);
+		break;
+	}
+}
 void ACreaturePawn::UpdateSpawnWarning()
 {
 	if (!PathVisual)
@@ -476,6 +511,8 @@ void ACreaturePawn::HandlePawnMoved(ABoardPawn* MovedPawn, ABoardNode* FromNode,
 		return;
 	}
 
+	// Filet de sécurité : normalement la tête regarde déjà vers ce pas (FaceNextStep à la fin du pas précédent).
+	// Si le pas réel diffère (chemin de Chase redessiné…), elle s'aligne au départ, pas pendant le déplacement.
 	if (ToNode)
 	{
 		UpdateFacing(FromNode->GetGridCoord(), ToNode->GetGridCoord());
@@ -526,6 +563,10 @@ void ACreaturePawn::StartTurn()
 		return;
 	}
 
+	// Filet de sécurité : si l'Anim Blueprint n'a pas signalé la fin de l'animation de détection,
+	// l'animation suit de nouveau le mode (Chase ou Patrol)
+	SyncAnimStateWithMode();
+
 	// En détection : elle ne bouge pas, son délai avance, puis elle détecte
 	if (Mode == ECreatureMode::Detecting)
 	{
@@ -534,6 +575,12 @@ void ACreaturePawn::StartTurn()
 		{
 			HideUpcomingDetectionZone();   // la détection commence : fin du clignotement
 			FinishDetecting();
+
+			// Détection finie (Patrol ou Chase) : la tête se tourne vers son prochain pas
+			if (IsActive())
+			{
+				FaceNextStep();
+			}
 		}
 		else if (DetectionTurnsLeft == 1)
 		{
@@ -604,7 +651,14 @@ void ACreaturePawn::HandleOwnMoveFinished(ABoardPawn* MovedPawn)
 		return;   // déplacement hors de son tour : rien à enchaîner
 	}
 
-	if (!OnStepFinished(GetCurrentNode()))
+	const bool bContinue = OnStepFinished(GetCurrentNode());
+
+	// Pas terminé (fin de l'animation de déplacement) : la tête se tourne tout de suite vers son prochain pas,
+	// ce tour-ci ou au tour suivant, pour que le joueur puisse l'anticiper. Jamais pendant le déplacement.
+	// Sur un point de détection, elle garde la direction d'arrivée : c'est elle qui oriente la zone en T.
+	FaceNextStep();
+
+	if (!bContinue)
 	{
 		FinishTurn();
 		return;
@@ -637,6 +691,17 @@ const UBlueDustTrailComponent* ACreaturePawn::GetPlayerTrail() const
 // Détection
 // ---------------------------------------------------------------------------
 
+void ACreaturePawn::FaceNextStep()
+{
+	// Prochaine case prévue : trajet en Patrol, chemin dessiné en Chase ; rien en Detecting ou au bout du trajet
+	const ABoardNode* Current = GetCurrentNode();
+	const ABoardNode* Next = ChooseNextStep();
+	if (Current && Next)
+	{
+		UpdateFacing(Current->GetGridCoord(), Next->GetGridCoord());
+	}
+}
+
 void ACreaturePawn::UpdateFacing(FIntPoint From, FIntPoint To)
 {
 	EBoardDirection Direction;
@@ -656,6 +721,7 @@ void ACreaturePawn::StartDetecting(ABoardNode* Center)
 	const UCreatureEntityType* Type = GetCreatureType();
 
 	Mode = ECreatureMode::Detecting;
+	SyncAnimStateWithMode();   // Detection Preparation
 	DetectionCenter = Center;
 	DetectionTurnsLeft = Type ? Type->DetectionDelay : 0;
 
@@ -675,6 +741,10 @@ void ACreaturePawn::StartDetecting(ABoardNode* Center)
 
 void ACreaturePawn::FinishDetecting()
 {
+	// Animation de détection, quel que soit le résultat. À sa fin, NotifyDetectionAnimationFinished passe
+	// l'animation à Chase ou à Patrol selon le mode décidé ci-dessous (filet de sécurité : son tour suivant)
+	SetAnimState(ECreatureAnimState::Detection);
+
 	if (Detect(DetectionCenter))
 	{
 		// Joueur ou trace de poussière bleue, même conséquence (pas de one-shot) : elle sait maintenant

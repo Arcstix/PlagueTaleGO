@@ -5,7 +5,7 @@
 #include "MenuOptionWidget.generated.h"
 
 class UBorder;
-class UButton;
+class UMenuButtonWidget;
 class UMenuWidgetStyle;
 class UMenuOptionWidget;
 class UTextBlock;
@@ -17,8 +17,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnMenuOptionChanged, UMenuOptionWi
  * Clavier : l'écran parent transmet ← → (Adjust). Souris : flèches cliquables. Pas de bouclage aux extrémités.
  * Ne connaît aucun réglage : le propriétaire remplit la liste (SetValues) et réagit à OnValueChanged.
  * WBP_MenuOption : Border « Background » (Visible, reçoit le survol) > TextBlock « Label » (optionnel),
- * Button « PreviousButton », TextBlock « Value », Button « NextButton ».
- * Les deux Button : Is Focusable décoché.
+ * WBP_MenuIconButton « PreviousButton », TextBlock « Value », WBP_MenuIconButton « NextButton » (icône et style sur l'instance).
+ * Les flèches sont rendues muettes : la ligne joue elle-même les sons de changement et de refus.
  */
 UCLASS(Abstract)
 class PLAGUETALEGO_API UMenuOptionWidget : public UMenuNavigableWidget
@@ -59,10 +59,10 @@ protected:
 	TObjectPtr<UTextBlock> Value;
 
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UButton> PreviousButton;
+	TObjectPtr<UMenuButtonWidget> PreviousButton;
 
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UButton> NextButton;
+	TObjectPtr<UMenuButtonWidget> NextButton;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (ToolTip = "Text shown on the left of the option."))
 	FText LabelText;
@@ -75,10 +75,10 @@ protected:
 
 private:
 	UFUNCTION()
-	void HandlePreviousClicked();
+	void HandlePreviousClicked(UMenuButtonWidget* Button);
 
 	UFUNCTION()
-	void HandleNextClicked();
+	void HandleNextClicked(UMenuButtonWidget* Button);
 
 	void RefreshValue();
 

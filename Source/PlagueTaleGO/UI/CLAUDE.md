@@ -10,11 +10,12 @@
 ## 1. Fonctionnement (inspiré de Hitman GO)
 
 - **En jeu** : deux boutons icônes discrets, **Pause** et **Relancer** (relance directe, sans confirmation). Cachés pendant la
-  pause, à la victoire et quand on quitte le niveau.
+  pause, à la victoire et quand on quitte le niveau. À la défaite, seul **Pause** est caché : Relancer permet de passer le délai
+  de la relance automatique (`Progression/CLAUDE.md`).
 - **Pause** : le jeu est mis en pause (`SetPause`), fond flouté (Background Blur), numéro et nom du niveau. Boutons :
   **Fermer**, **Relancer**, **Menu** (sélection des niveaux, caméra sur le niveau quitté, comme l'écran de fin),
   **Précédent / Suivant**, grisés avec un son de refus si la progression ne le permet pas (suivant non débloqué, niveau 1,
-  map hors séquence). Refusée après la victoire et pendant un changement de niveau.
+  map hors séquence). Refusée après la victoire ou la défaite et pendant un changement de niveau.
 - **Paramètres** (écran titre uniquement) : mode d'affichage (◀ ▶ : plein écran, plein écran sans bordure, fenêtré),
   résolution (selectbox, grisée en sans bordure), un slider de volume par canal (Général, Musique, Effets par défaut,
   par pas de 10 %), Retour.
@@ -65,7 +66,8 @@ Controller (Enhanced Input) ──► HUD::écran actif   ▼
                                                                     ABoardHUD    → ClosePauseMenu
 
 Pause : IA_Pause / bouton ─► ABoardHUD::OpenPauseMenu ─► SetPause(true) + ABoardPlayerController::SetMenuInputEnabled (IMC_Menu)
-        Relancer / Menu / Précédent / Suivant ─► ABoardHUD::Request* ─► PrepareLevelExit (pause fermée, UI cachée) ─► LevelFlow
+        Relancer / Menu / Précédent / Suivant ─► ABoardHUD::Request* ─► LevelFlow
+        tout changement de niveau ─► UBoardLevelFlowSubsystem::OnTransitionStarted ─► ABoardHUD::PrepareLevelExit (pause fermée, UI cachée)
 Volumes : UBoardSettingsWidget ─► UBoardAudioSubsystem::SetChannelVolume ─► UBoardGameUserSettings (sauvegarde) + Sound Mix
 Affichage : UBoardSettingsWidget ─► UGameUserSettings (SetFullscreenMode, SetScreenResolution, ApplySettings)
 ```
@@ -95,8 +97,9 @@ Affichage : UBoardSettingsWidget ─► UGameUserSettings (SetFullscreenMode, Se
 
 1. **`ABoardHUD` est le seul à mettre le jeu en pause et à l'en sortir** (`OpenPauseMenu` / `ClosePauseMenu` /
    `PrepareLevelExit`). Widgets et controller lui envoient des demandes.
-2. **Quitter un niveau depuis l'interface passe par `ABoardHUD::Request*`**, puis `UBoardLevelFlowSubsystem` : la pause et
-   les widgets sont fermés avant le fondu (UMG est dessiné par-dessus le fondu de caméra).
+2. **Quitter un niveau depuis l'interface passe par `ABoardHUD::Request*`**, puis `UBoardLevelFlowSubsystem`. Quelle que soit
+   l'origine du changement, la pause est fermée et l'interface en jeu cachée par `ABoardHUD`, abonné à `OnTransitionStarted`
+   (plus d'entrée pendant le fondu). Visuellement, le fondu recouvre déjà toute l'interface (`Progression/CLAUDE.md` § 3).
 3. **`UBoardLevelFlowSubsystem::TransitionTo` sort de la pause** : un monde en pause ne fait plus avancer le timer du
    changement de niveau.
 4. **Un écran de menu hérite de `UMenuScreenWidget`** et ses éléments de `UMenuNavigableWidget` ; ils ne sont jamais
@@ -114,7 +117,7 @@ Affichage : UBoardSettingsWidget ─► UGameUserSettings (SetFullscreenMode, Se
 | `DefaultEngine.ini` | `[/Script/Engine.Engine] GameUserSettingsClassName=/Script/PlagueTaleGO.BoardGameUserSettings` (fait) |
 | Project Settings > Game > Board Audio > `Volume Channels` | `Id`, `Display Name`, `Sound Class`, `Default Volume` (Master / Music / Effects pré-remplis dans `DefaultGame.ini`) |
 | `UI/Widgets/WBP_MenuIconButton` (parent `MenuButtonWidget`) | Size Box `SizeBox` > Button `Button` (**Is Focusable décoché**) > Image `Icon`. L'icône se choisit par instance (`Icon Brush`), la teinte et la taille viennent du style (`Icon`) |
-| `UI/Widgets/WBP_MenuOption` (parent `MenuOptionWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, Button `PreviousButton`, TextBlock `Value`, Button `NextButton` (les 2 Button : **Is Focusable décoché**) |
+| `UI/Widgets/WBP_MenuOption` (parent `MenuOptionWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, `PreviousButton` (WBP_MenuIconButton), TextBlock `Value`, `NextButton` (WBP_MenuIconButton). Sur les 2 flèches : `Icon Brush` et `Style` ; leurs sons sont coupés par le code (la ligne joue les siens) |
 | `UI/Widgets/WBP_MenuSlider` (parent `MenuSliderWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, Slider `Slider` (**Is Focusable décoché** ; *Mouse Uses Step* optionnel, la valeur est arrondie au pas par le C++), TextBlock `Value` (%) |
 | `UI/Widgets/WBP_MenuComboBox` (parent `MenuComboBoxWidget`) | Border `Background` (**Visible**) > Horizontal Box : TextBlock `Label`, ComboBox (String) `ComboBox` (**Is Focusable décoché**, aucune option par défaut : remplie par le code). Style de la selectbox et de la liste : `Menu Combo Box Style` (`UI/Theme/CLAUDE.md`), sinon celui du WBP |
 | `UI/HUD/MainMenu/WBP_Settings` (parent `BoardSettingsWidget`) | `WindowModeOption` (WBP_MenuOption), `ResolutionComboBox` (WBP_MenuComboBox), Vertical Box `VolumeList` (vide, rempli au lancement), `BackButton` (WBP_MenuButton) ; Class Defaults : `Volume Slider Class` = `WBP_MenuSlider`, `Volume Steps`, `Resolution Presets` (1920x1080, 2560x1440 ; vide = toutes les résolutions de l'écran). Racine **Not Hit-Testable** |
@@ -175,6 +178,8 @@ Les Ambient Sounds du niveau sont suspendus en pause : le réglage de la musique
 | 06/12/2026 | Selectbox au clavier : ← → changent la valeur sans ouvrir la liste | La liste déroulante passe par le focus Slate, que les menus n'utilisent pas |
 | 08/12/2026 | Apparence des widgets de menu = thème (`UI/Theme/`) : un style par type de widget, animations `HighlightAnim` / `PressAnim`, `Design Preview State` | Intégration de la DA par toute l'équipe (`UI/Theme/CLAUDE.md` § 7) |
 | 09/12/2026 | Ouverture / fermeture des écrans animées par `ShowAnim` (une animation, jouée à l'envers à la fermeture) ; la pause reprend le jeu dès le début de la fermeture | Choix de l'équipe ; même règle de nommage que `HighlightAnim` / `PressAnim`, aucun nœud dans le graph |
+| 11/12/2026 | Flèches ◀ ▶ des lignes d'option = `UMenuButtonWidget` (WBP_MenuIconButton) ; sons des flèches coupés (`ClearSounds`) | Flèches dans le thème (style, survol, animations) ; pas de double son avec ceux de la ligne |
+| 11/12/2026 | Écran de fin = `UMenuScreenWidget` (affiché par `ShowScreen`, `ShowAnim` comme les menus) | Même animation d'apparition que les autres écrans |
 
 ## 8. Pièges UE rencontrés
 
@@ -182,7 +187,8 @@ Les Ambient Sounds du niveau sont suspendus en pause : le réglage de la musique
   (corrigé dans `TransitionTo`). Tout nouveau timer déclenché depuis la pause a le même problème.
 - **Actions Enhanced Input en pause** : ignorées sauf *Trigger when Paused* coché sur l'Input Action.
 - **`PlayerTick` tourne en pause** (le controller tick même en pause) : garde-fou `IsPaused()` dans `ABoardPlayerController`.
-- **UMG au-dessus du fondu** : `StartCameraFade` est dessiné sous les widgets → fermer les widgets avant un fondu.
+- **UMG au-dessus du fondu** : `StartCameraFade` est dessiné sous les widgets → image de fondu Slate au-dessus de tout le
+  viewport, qui recopie le fondu de caméra (`UBoardLevelFlowSubsystem`). Plus besoin de cacher un widget avant un fondu.
 - **Résolution / mode d'affichage sans effet en PIE** (la fenêtre est celle de l'éditeur) : tester en *Standalone Game*.
   `ConfirmVideoMode` avant `ApplySettings`, sinon le moteur peut revenir à l'ancien mode au lancement suivant.
 - **Sound Mix et classes enfants** : la hiérarchie des Sound Classes est calculée avant le mix → `bApplyToChildren = true`

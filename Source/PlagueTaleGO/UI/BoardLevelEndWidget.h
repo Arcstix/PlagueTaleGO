@@ -1,7 +1,7 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "MenuScreenWidget.h"
 #include "BoardLevelEndWidget.generated.h"
 
 class UMenuButtonWidget;
@@ -11,10 +11,11 @@ class UTextBlock;
  * Écran de fin de niveau : logique des boutons Recommencer / Menu / Suivant et texte d'infos du niveau.
  * La mise en page vit dans le WBP enfant (WBP_LevelEnd), qui doit contenir des widgets portant les noms des BindWidget.
  * Boutons = WBP_MenuButton / WBP_MenuIconButton : apparence, sons et animations du thème comme dans les menus.
- * Les boutons et le texte sont à jour avant l'Event Construct du WBP (animations d'apparition).
+ * Écran (UMenuScreenWidget) affiché par ABoardHUD::ShowScreen : animation d'apparition optionnelle ShowAnim, comme les menus.
+ * Les boutons et le texte sont à jour avant qu'elle ne démarre.
  */
 UCLASS(Abstract)
-class PLAGUETALEGO_API UBoardLevelEndWidget : public UUserWidget
+class PLAGUETALEGO_API UBoardLevelEndWidget : public UMenuScreenWidget
 {
 	GENERATED_BODY()
 

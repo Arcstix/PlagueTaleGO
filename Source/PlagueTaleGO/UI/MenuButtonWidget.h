@@ -35,6 +35,8 @@ public:
 	// Clic souris ou Entrée sur le bouton surligné
 	virtual void Press() override;
 
+	virtual void ClearSounds() override;
+
 	UPROPERTY(BlueprintAssignable, Category = "UI")
 	FOnMenuButtonEvent OnClicked;
 
