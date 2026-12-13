@@ -17,6 +17,10 @@ class PLAGUETALEGO_API UBoardGameHUDWidget : public UUserWidget
 {
 	GENERATED_BODY()
 
+public:
+	// Hidden plutôt que Collapsed : le bouton Relancer garde sa place
+	void SetPauseButtonVisible(bool bVisible);
+
 protected:
 	virtual void NativeOnInitialized() override;
 

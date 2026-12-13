@@ -3,7 +3,8 @@
 > Lire d'abord `/CLAUDE.md` (racine) puis `/Source/PlagueTaleGO/CLAUDE.md` (normes C++).
 > Ce fichier couvre l'enchaînement niveau → niveau, la progression sauvegardée et l'écran de fin de niveau (`UI/`).
 > Le menu principal (sélection des niveaux, lancement) est documenté dans `MainMenu/CLAUDE.md`.
-> Branches : `feature/LevelTransitionMenu`, puis `feature/MainMenu` (lancement depuis le menu, déblocage, fondu audio).
+> Branches : `feature/LevelTransitionMenu`, puis `feature/MainMenu` (lancement depuis le menu, déblocage, fondu audio),
+> `feature/level-auto-restart` (relance automatique à la défaite).
 
 ## 1. Fonctionnement (inspiré de Hitman GO)
 
@@ -17,7 +18,8 @@
   fondu depuis le noir.
 - Un niveau gagné est **sauvegardé** comme terminé. **Déblocage séquentiel** : le niveau N est jouable si N-1 est terminé
   (`IsLevelUnlocked`, lu par le menu).
-- La défaite n'affiche rien pour l'instant (pas encore atteignable en jeu) : recette au § 6.
+- À la **défaite**, pas d'écran de fin : le niveau se **relance seul** après `Defeat Restart Delay` (1,5 s par défaut), puis
+  fondu au noir. Pendant le délai, le bouton Pause est caché (Échap / P refusés) ; **Relancer** reste visible pour passer l'attente.
 
 ## 2. Fichiers
 
@@ -25,16 +27,18 @@
 Progression/
   BoardLevelSequence.h/.cpp       UBoardLevelSequence (Data Asset) : liste ordonnée de FBoardLevelEntry { Level, DisplayName },
                                   validation (map vide, doublon)
-  BoardLevelSettings.h/.cpp       UBoardLevelSettings : Project Settings > Game > Board Levels (séquence, map du menu, fondu)
+  BoardLevelSettings.h/.cpp       UBoardLevelSettings : Project Settings > Game > Board Levels (séquence, map du menu, fondu,
+                                  délai de relance après une défaite)
   BoardProgressSaveGame.h         UBoardProgressSaveGame : niveaux terminés (slot « BoardProgress »)
   BoardLevelFlowSubsystem.h/.cpp  UBoardLevelFlowSubsystem (Game Instance) : niveau courant, changements de niveau (dont OpenLevel
-                                  depuis le menu), fondu image + son, sauvegarde, déblocage, retour au menu (ConsumeMenuReturn)
+                                  depuis le menu), fondu image + son, sauvegarde, déblocage, retour au menu (ConsumeMenuReturn),
+                                  OnTransitionStarted (l'interface se cache avant le fondu)
   LevelFlowCommands.cpp           Commandes console LevelFlow.* (hors Shipping)
 UI/
   BoardHUD.h/.cpp                 ABoardHUD (HUD Class de ABoardGameMode) : fondu d'entrée, écran de fin à la victoire,
                                   interface en jeu et pause (UI/CLAUDE.md)
   BoardLevelEndWidget.h/.cpp      UBoardLevelEndWidget : logique des boutons (UMenuButtonWidget, thème) et du texte d'infos (BindWidget)
-Hors des dossiers : UVictoryState::Enter (MarkCurrentLevelCompleted), ABoardGameMode (HUDClass par défaut),
+Hors des dossiers : UVictoryState::Enter (MarkCurrentLevelCompleted), UDefeatState (relance automatique), ABoardGameMode (HUDClass par défaut),
   PlagueTaleGO.Build.cs (UMG, Slate, SlateCore), DefaultGame.ini (cuisson de /Game/Data/Levels)
 Assets : Content/Data/Levels/DA_LevelSequence, Content/UI/HUD/Level/WBP_LevelEnd, Content/Blueprints/UI/BP_BoardHUD
 ```
@@ -50,6 +54,11 @@ PlayerMove ─► UVictoryState::Enter ─► UBoardLevelFlowSubsystem::MarkCurr
                            fondu au noir image + son (PlayerCameraManager) ─► timer ─► UGameplayStatics::OpenLevel
                                                                       │ nouvelle map
                          PostLoadMapWithWorld (fin du changement, volume rétabli) ; ABoardHUD / AMainMenuHUD::BeginPlay ─► FadeIn
+
+PlayerMove / EnemyTurn ─► UDefeatState::Enter ─► timer DefeatRestartDelay ─► UBoardLevelFlowSubsystem::RestartLevel
+     └─ OnStateChanged ─► ABoardHUD : bouton Pause caché, pause refusée (Relancer du HUD = passer le délai)
+
+Tout changement accepté (TransitionTo) ─► OnTransitionStarted ─► ABoardHUD::PrepareLevelExit (pause fermée, interface cachée)
 ```
 
 - **Game Instance Subsystem** : la Game Instance vit du lancement à la fermeture du jeu ; ses subsystems survivent aux
@@ -63,8 +72,17 @@ PlayerMove ─► UVictoryState::Enter ─► UBoardLevelFlowSubsystem::MarkCurr
   d'entrée le reprend à l'image suivante.
 - **Retour au menu** : `OpenMenu` mémorise le niveau quitté ; le menu le lit une seule fois (`ConsumeMenuReturn`) pour
   s'ouvrir sur la sélection. Une ouverture directe de la map du menu repart sur l'écran titre.
-- **Depuis la pause** (Relancer, Menu, Précédent / Suivant : `UI/CLAUDE.md`) : `ABoardHUD` ferme la pause avant d'appeler le
-  subsystem, et `TransitionTo` sort de toute façon de la pause (sinon son timer ne se déclencherait jamais).
+- **Interface et fondu** : le fondu de caméra (`StartCameraFade`) est dessiné SOUS les widgets UMG. Le subsystem ajoute donc au
+  viewport une image Slate plein écran, au-dessus de tout widget (ZOrder 10000), qui recopie à chaque image la couleur et
+  l'opacité du fondu de caméra du joueur, et reste noire pendant le chargement. Tout fondu (changement de niveau, écrans du
+  menu principal) recouvre ainsi l'interface sans toucher à l'opacité des widgets ; le son suit toujours le fondu de caméra.
+  Widget Slate brut et non UMG : il n'est pas retiré du viewport au changement de map. Équivalent Godot : un `CanvasLayer`
+  de layer élevé dans un autoload.
+  `ABoardHUD` écoute aussi `OnTransitionStarted` pour fermer la pause et cacher l'interface en jeu, quelle que soit l'origine
+  du changement (bouton, relance après défaite, commande console).
+  `TransitionTo` sort de toute façon de la pause (sinon son timer ne se déclencherait jamais).
+- **Relance après défaite = règle de jeu** : portée par `UDefeatState` (timer du monde, donc figé en pause), pas par le HUD.
+  Équivalent Godot : `await get_tree().create_timer(delay).timeout` dans l'état, pas dans la scène d'UI.
 
 ## 4. Invariants (ne pas casser)
 
@@ -83,8 +101,8 @@ PlayerMove ─► UVictoryState::Enter ─► UBoardLevelFlowSubsystem::MarkCurr
 | Où | Réglage |
 |---|---|
 | `Content/Data/Levels/DA_LevelSequence` (Data Asset `Board Level Sequence`) | `Levels` : les maps dans l'ordre, `Display Name` en anglais |
-| Project Settings > Game > Board Levels | `Level Sequence` = `DA_LevelSequence`, `Menu Level` = `L_MainMenu`, `Fade Duration` (image et son) |
-| `Content/UI/HUD/Level/WBP_LevelEnd` (parent `BoardLevelEndWidget`) | `RestartButton`, `MenuButton`, `NextButton` = des **`WBP_MenuButton` / `WBP_MenuIconButton`** (style, libellé et sons sur l'instance) ; texte optionnel `LevelInfoText` (Board Text conseillé) |
+| Project Settings > Game > Board Levels | `Level Sequence` = `DA_LevelSequence`, `Menu Level` = `L_MainMenu`, `Fade Duration` (image et son), `Defeat Restart Delay` (avant le fondu, 0 = immédiat) |
+| `Content/UI/HUD/Level/WBP_LevelEnd` (parent `BoardLevelEndWidget`) | `RestartButton`, `MenuButton`, `NextButton` = des **`WBP_MenuButton` / `WBP_MenuIconButton`** (style, libellé et sons sur l'instance) ; texte optionnel `LevelInfoText` (Board Text conseillé) ; animation d'apparition optionnelle `ShowAnim` (`UI/CLAUDE.md` § 3) |
 | `Content/Blueprints/UI/BP_BoardHUD` (parent `BoardHUD`) | `Level End Widget Class` = `WBP_LevelEnd`, `Level End Delay` |
 | `BP_BoardGameMode` | `HUD Class` = `BP_BoardHUD` |
 | `DefaultGame.ini` | `/Game/Data/Levels` cuit d'office (référencé seulement par les Project Settings, comme `/Game/Audio`) |
@@ -99,9 +117,12 @@ de la liste est l'ordre de jeu. Une map absente de la séquence reste jouable (t
 2. Dans `UBoardLevelEndWidget` : un membre `UPROPERTY(meta = (BindWidgetOptional))` et son remplissage dans `Refresh()`.
 3. Dans `WBP_LevelEnd` : ajouter le widget avec ce nom, dans la zone d'infos.
 
-**Écran de défaite** (quand la défaite sera atteignable) : dans `ABoardHUD::HandleGameFlowStateChanged`, réagir aussi à
-`UDefeatState` ; donner au widget le résultat (ex. `SetResult(bool bVictory)` appelé avant `AddToViewport`) pour cacher
-Next et changer le titre. Ne pas marquer le niveau terminé.
+**Écran de défaite** : abandonné au profit de la relance automatique (11/12/2026). S'il revient : retirer le timer de
+`UDefeatState`, puis dans `ABoardHUD::HandleGameFlowStateChanged` afficher l'écran de fin à la défaite avec le résultat
+(ex. `SetResult(bool bVictory)` avant `AddToViewport`) pour cacher Next et changer le titre. Ne pas marquer le niveau terminé.
+
+**Réagir à un changement de niveau** (cacher un widget, couper un son…) : s'abonner à
+`UBoardLevelFlowSubsystem::OnTransitionStarted` dans `BeginPlay`, se désabonner dans `EndPlay` (le subsystem survit à la map).
 
 **Rendre un niveau sélectionnable dans le menu** : en plus de la séquence, poser sa zone dans `L_MainMenu`
 (`MainMenu/CLAUDE.md`, recette « Ajouter un niveau au menu »).
@@ -144,6 +165,11 @@ des niveaux à son ouverture : après une commande de progression, `LevelFlow.Me
 | 30/11/2026 | Fondu audio à chaque changement de niveau (`bShouldFadeAudio`, natif) | Choix de l'équipe ; aucun asset (Sound Mix) à maintenir |
 | 30/11/2026 | Map de démarrage = `L_MainMenu` | Le jeu s'ouvre sur le menu |
 | 08/12/2026 | Boutons de l'écran de fin = `UMenuButtonWidget` ; Menu indisponible (grisé, son de refus) au lieu de désactivé ; un seul choix (`bChoiceMade` + écran non cliquable) | Thème UI (`UI/Theme/CLAUDE.md`) : mêmes styles, sons et animations que les menus |
+| 11/12/2026 | Défaite = relance automatique après `Defeat Restart Delay` (global, 1,5 s, toujours actif), pas d'écran de défaite ; timer dans `UDefeatState` | Modèle Hitman GO ; une règle de jeu reste hors de l'UI |
+| 11/12/2026 | Pendant le délai : bouton Pause caché (`Hidden`, la mise en page ne bouge pas), Relancer visible pour passer | Choix de l'équipe |
+| 11/12/2026 | `OnTransitionStarted` : le HUD se cache à tout changement de niveau (plus d'appel à `PrepareLevelExit` dans chaque `Request*`) | La relance auto ne passe pas par le HUD ; couvre aussi les commandes console |
+| 11/12/2026 | Fondu au-dessus de l'interface : image Slate qui recopie le fondu de caméra (`EnsureFadeOverlay`), plutôt que remplacer le fondu de caméra | L'interface (écran de fin, écrans du menu) restait visible pendant le fondu ; garde le fondu audio natif et couvre aussi les fondus du menu principal sans les modifier |
+| 11/12/2026 | Écran de fin = `UMenuScreenWidget`, affiché par `ShowScreen` | Animation d'apparition `ShowAnim` comme les autres écrans |
 
 ## 9. Pièges UE rencontrés
 
@@ -155,7 +181,8 @@ des niveaux à son ouverture : après une commande de progression, `LevelFlow.Me
 - **`OpenLevel` est différé** (chargement à la frame suivante) : la fin du changement est détectée par
   `FCoreUObjectDelegates::PostLoadMapWithWorld`, pas après l'appel.
 - **Fondu tenu** : `StartCameraFade(..., bHoldWhenFinished = true)` garde l'écran noir jusqu'au chargement ; le nouveau
-  niveau a un nouveau `PlayerCameraManager` (non fondu) → fondu d'entrée lancé dans `ABoardHUD::BeginPlay`. Un flash d'une image au chargement serait à corriger là.
+  niveau a un nouveau `PlayerCameraManager` (non fondu) → fondu d'entrée lancé dans `ABoardHUD::BeginPlay`. Entre les deux,
+  l'image de fondu reste noire tant que `bIsTransitioning` est vrai (pas de flash au chargement).
 - **Unity build et commandes console** : plusieurs `*Commands.cpp` ont des fonctions de même nom (`DumpCommand`) ; compilés
   dans le même fichier unity, un espace de noms anonyme ne suffit pas → espace de noms nommé (`LevelFlowCommands`).
 - **Cuisson** : une map ou un Data Asset référencé seulement depuis un `.ini` n'est pas forcément cuit → `/Game/Data/Levels`

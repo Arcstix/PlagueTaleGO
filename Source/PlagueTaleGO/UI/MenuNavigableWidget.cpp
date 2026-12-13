@@ -44,6 +44,12 @@ void UMenuNavigableWidget::SetAvailable(bool bInAvailable)
 	ApplyVisuals();
 }
 
+void UMenuNavigableWidget::ClearSounds()
+{
+	HoverSound = FGameplayTag();
+	DeniedSound = FGameplayTag();
+}
+
 void UMenuNavigableWidget::SetNavigationManaged(bool bInManaged)
 {
 	bNavigationManaged = bInManaged;

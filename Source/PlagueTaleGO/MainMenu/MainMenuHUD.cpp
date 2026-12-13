@@ -8,7 +8,7 @@ void AMainMenuHUD::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (const UBoardLevelFlowSubsystem* LevelFlow = UBoardLevelFlowSubsystem::Get(this))
+	if (UBoardLevelFlowSubsystem* LevelFlow = UBoardLevelFlowSubsystem::Get(this))
 	{
 		LevelFlow->FadeIn(GetOwningPlayerController());
 	}
