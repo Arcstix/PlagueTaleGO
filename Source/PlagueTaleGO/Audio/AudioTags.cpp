@@ -8,6 +8,15 @@ namespace AudioTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_HoverNode, "Audio.UI.HoverNode", "Survol d'une case cliquable sans objet (2D). Varie selon le type de la case.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_HoverItem, "Audio.UI.HoverItem", "Survol d'une case cliquable qui donne un objet (2D). Varie selon le type de l'objet.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Use, "Audio.Item.Use", "Utilisation d'un objet, sur la case du joueur (3D). Varie selon le type de l'objet.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Pickup, "Audio.Item.Pickup", "Ramassage d'un objet, sur la case du joueur (3D). Varie selon le type de l'objet.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_ClickDenied, "Audio.UI.ClickDenied", "Clic sur une case non jouable, sans glisser la caméra (2D). Varie selon le type de la case.");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_Spawn, "Audio.Creature.Spawn", "Créature : réapparition sur son trou (3D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_Move, "Audio.Creature.Move", "Créature : début de chaque pas (3D). Réglé dans BP_WormPawn (Move Sound Event).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_Inhale, "Audio.Creature.Inhale", "Créature : aspiration de la zone, à chaque détection (3D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_DustInhaled, "Audio.Creature.DustInhaled", "Créature : poussière bleue aspirée, si la zone contient le joueur ou une trace (3D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_Detected, "Audio.Creature.Detected", "Créature : début de la chasse, joueur ou trace trouvé (2D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_ChaseLoop, "Audio.Creature.ChaseLoop", "Ambiance de chasse, tant qu'une Créature chasse (boucle 2D).");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_ButtonHover, "Audio.Menu.ButtonHover", "Menu : un bouton devient surligné, souris ou clavier (2D).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Menu_ButtonClick, "Audio.Menu.ButtonClick", "Menu : un bouton est validé (2D).");

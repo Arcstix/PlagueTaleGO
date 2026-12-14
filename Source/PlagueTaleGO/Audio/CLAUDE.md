@@ -87,6 +87,10 @@ Audio->StopLoop(PresenceLoop, 0.5f);                                            
 ```
 La boucle s'arrête seule si le pion est détruit. `EntityType` est renseigné avant `BeginPlay`.
 
+**Boucle 2D partagée** (ambiance commune à plusieurs pions, ex. chasse) : `AcquireSharedLoop2D(Tag, this, Contexte)` quand
+le pion veut l'entendre, `ReleaseSharedLoop(Tag, this)` quand il n'en veut plus (et dans `EndPlay`). Une seule boucle par tag,
+arrêtée quand plus aucun demandeur ne la garde ; `StopAllLoops` la coupe aussi. Exemple : `ACreaturePawn::UpdateChaseLoop`.
+
 **Faire varier un son selon un type** (aucun code, si l'événement passe un contexte) : Data Asset du type >
 *Audio* > `Sound Overrides`. Pas à pas dans le guide partagé.
 
@@ -103,16 +107,24 @@ Un son sans Sound Class prend `SC_SFX` (classe par défaut) et suit donc Effets 
 > ⚠️ **Agent : tenir ce tableau à jour dans le même changement que le code** (ajout, déplacement, suppression d'un
 > événement), puis la liste du guide partagé. Les événements ne sont pas figés : indiquer le statut.
 
-État au 06/12/2026 (paramètres et pause ajoutés) :
+État au 13/12/2026 (sons de la Créature, ramassage, clic refusé : branche `feature/sound-design`) :
 
 | Tag | Déclencheur | Nature | Contexte (varie selon) | Statut |
 |---|---|---|---|---|
 | `Audio.Player.Footstep` | `ABoardPawn::BeginMove` via `MoveSoundEvent` (réglé dans `BP_PlayerPawn`) | 3D, court | Type de la case de destination | Branché, prototype |
-| `Audio.Game.Victory` | `UVictoryState::Enter` | 2D, court | — | Branché |
-| `Audio.Game.Defeat` | `UDefeatState::Enter` | 2D, court | — | Branché (joueur attrapé : tête d'une Créature sur sa case) |
+| `Audio.Game.Victory` | `UVictoryState::Enter`, après `StopAllLoops` | 2D, court | — | Branché |
+| `Audio.Game.Defeat` | `UDefeatState::Enter`, après `StopAllLoops` | 2D, court | — | Branché (joueur attrapé : tête d'une Créature sur sa case) |
 | `Audio.UI.HoverNode` | `UGameFlowSubsystem::PlayHoverSound` (survol d'une case **cliquable** dans l'état courant, sans objet) | 2D, court | Type de la case survolée | Branché |
 | `Audio.UI.HoverItem` | `UGameFlowSubsystem::PlayHoverSound` (survol d'une case cliquable qui donne un objet ; remplace `HoverNode`) | 2D, court | Type de l'objet (`UBoardSubsystem::GetItemTypeAt`) | Branché |
 | `Audio.Item.Use` | `UItemUseState::PlayUseSound` (début de `ApplyToNodes`, sur la case du joueur) | 3D, court | Type de l'objet | Branché |
+| `Audio.Item.Pickup` | `UGameFlowSubsystem::TryPickUpItem` (fin du déplacement sur une case qui donne un objet, sur cette case) | 3D, court | Type de l'objet | Branché, sans son |
+| `Audio.UI.ClickDenied` | `ABoardPlayerController::TryPlayDeniedClickSound` : relâchement d'un clic sur une case non jouable, appuyée quand `CanPlayerAct()`, curseur déplacé de moins de `DeniedClickMaxDistance` px (réglé dans le BP du controller, 8 par défaut) | 2D, court | Type de la case cliquée | Branché, sans son |
+| `Audio.Creature.Spawn` | `ACreaturePawn::Spawn` (réapparition sur son trou ; rien au début du niveau, elle y est déjà) | 3D, court | Type de la Créature | Branché, sans son |
+| `Audio.Creature.Move` | `ABoardPawn::BeginMove` via `MoveSoundEvent` (**à régler dans `BP_WormPawn`**) | 3D, court | Type de la case de destination | À régler dans le BP |
+| `Audio.Creature.Inhale` | `ACreaturePawn::Detect` (chaque détection, avec les particules de la zone) | 3D, court | Type de la Créature | Branché, sans son |
+| `Audio.Creature.DustInhaled` | `ACreaturePawn::Detect`, en plus de `Inhale` si la zone contient le joueur ou une trace | 3D, court | Type de la Créature | Branché, sans son |
+| `Audio.Creature.Detected` | `ACreaturePawn::FinishDetecting` (début de la chasse : joueur ou trace trouvé) | 2D, court | Type de la Créature | Branché, sans son |
+| `Audio.Creature.ChaseLoop` | `ACreaturePawn::UpdateChaseLoop` : boucle partagée, tant qu'au moins une Créature est active et en Chase. Coupée à sa mort / son retrait et en fin de partie | 2D, **boucle** (asset en boucle) | Type de la première Créature qui chasse | Branché, sans son |
 | `Audio.Menu.ButtonHover` | `UMenuNavigableWidget` : un bouton ou une option devient surligné (survol souris ou sélection clavier). Réglable par instance (`Hover Sound`) | 2D, court | — | Branché |
 | `Audio.Menu.ButtonClick` | `UMenuButtonWidget::Press` (clic ou Entrée). Réglable par instance (`Click Sound`), vidé sur les boutons dont l'action joue déjà un son | 2D, court | — | Branché |
 | `Audio.Menu.Denied` | `UMenuNavigableWidget` indisponible (`Denied Sound` : bouton grisé, option à sa limite ou grisée) ; `UMainMenuSubsystem` : niveau verrouillé | 2D, court | — | Branché |
@@ -134,8 +146,7 @@ Le survol ne joue rien au changement vers une case non cliquable ni quand le jou
 controller n'envoie que les changements de case, et seulement si `CanPlayerAct()`). Pendant le choix d'un objet, passer
 d'une case jaune à une autre de la même direction rejoue le son.
 
-**Propositions, non validées par les GD** (ne pas implémenter sans leur accord) : clic refusé (2D), ramassage d'un objet
-(3D, type d'objet), déplacement du ver (3D, via `MoveSoundEvent` de `BP_WormPawn`), présence du ver (boucle 3D attachée, type de pion).
+**Propositions, non validées par les GD** (ne pas implémenter sans leur accord) : présence du ver (boucle 3D attachée, type de pion).
 
 ## 6. Commandes console
 
@@ -181,6 +192,9 @@ MetaSound Source) : `Content/Assets/Audio/` (`SFX/`, `Music/`…), cuits via les
 | 30/11/2026 | Sons du menu : un tag par moment (`Audio.Menu.*`) ; sons des boutons réglables par instance de `WBP_MenuButton` | Beaucoup de sons prévus dans le menu, intégrables sans code ; un même bouton générique pour tous les menus |
 | 30/11/2026 | Musique du menu = Ambient Sound dans `L_MainMenu` ; fondu audio natif (`bShouldFadeAudio`) à chaque changement de niveau | Convention « décor sonore = acteur posé » ; aucun Sound Mix à maintenir |
 | 06/12/2026 | Volumes du joueur : Sound Mix créé par niveau (pas d'asset), canaux dans les Project Settings, valeurs dans `UBoardGameUserSettings` | Ajouter un canal sans code ; push / pop symétriques, rien ne s'empile entre deux maps |
+| 13/12/2026 | Détection : `Inhale` toujours, `DustInhaled` en plus si poussière, `Detected` (2D) au début de la chasse, joueur **ou** trace | Choix de l'équipe : trois moments distincts |
+| 13/12/2026 | Ambiance de chasse = boucle 2D **partagée** (`AcquireSharedLoop2D` / `ReleaseSharedLoop`), coupée en fin de partie (`StopAllLoops` dans Victory / Defeat) | Plusieurs Créatures possibles : un seul battement de cœur, qui ne s'arrête qu'avec la dernière chasse |
+| 13/12/2026 | Clic refusé : seulement une case, seulement si le joueur peut agir, seulement sans glisser (seuil en pixels) | Un clic sur une case non jouable lance aussi le glisser de la caméra |
 
 ## 9. Pièges UE rencontrés
 
@@ -200,6 +214,8 @@ MetaSound Source) : `Content/Assets/Audio/` (`SFX/`, `Music/`…), cuits via les
 - **Sound Mix et hiérarchie des Sound Classes** : la hiérarchie est calculée avant le mix → `bApplyToChildren = true` pour
   que `SC_Master` agisse sur ses enfants ; les réglages se multiplient. Un mix poussé doit être retiré (`Pop`) : sinon un mix
   par map s'empilerait.
+- **Boucles 2D et pause** : `SpawnSound2D` (donc `StartLoop2D`, ambiance de chasse comprise) marque le son `bIsUISound` : il continue
+  pendant le menu pause.
 - **Sons en pause** : seuls les sons `bIsUISound` jouent (vrai par défaut pour `PlaySound2D`, donc pour `UBoardAudioSubsystem::PlaySound2D`) ;
   les sons 3D et les Ambient Sounds du niveau sont suspendus pendant le menu pause.
 - **Conversion vers `UBoardDefinition*`** (contexte) : un type seulement déclaré (`class UBoardNodeType;`) ne se convertit

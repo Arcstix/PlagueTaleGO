@@ -195,6 +195,39 @@ void UBoardAudioSubsystem::StopAllLoops(float FadeOutDuration)
 		StopLoop(Loop.Get(), FadeOutDuration);
 	}
 	ActiveLoops.Reset();
+	SharedLoops.Reset();
+}
+
+void UBoardAudioSubsystem::AcquireSharedLoop2D(FGameplayTag Event, const UObject* Requester, const UBoardDefinition* Context)
+{
+	if (!Requester)
+	{
+		return;
+	}
+	FSharedLoop& Shared = SharedLoops.FindOrAdd(Event);
+	Shared.Requesters.RemoveAll([](const TWeakObjectPtr<const UObject>& Item) { return !Item.IsValid(); });
+	Shared.Requesters.AddUnique(Requester);
+
+	if (!Shared.Loop.IsValid())
+	{
+		Shared.Loop = StartLoop2D(Event, Context);
+	}
+}
+
+void UBoardAudioSubsystem::ReleaseSharedLoop(FGameplayTag Event, const UObject* Requester, float FadeOutDuration)
+{
+	FSharedLoop* Shared = SharedLoops.Find(Event);
+	if (!Shared)
+	{
+		return;
+	}
+	Shared->Requesters.RemoveAll([Requester](const TWeakObjectPtr<const UObject>& Item) { return !Item.IsValid() || Item.Get() == Requester; });
+
+	if (Shared->Requesters.IsEmpty())
+	{
+		StopLoop(Shared->Loop.Get(), FadeOutDuration);
+		SharedLoops.Remove(Event);
+	}
 }
 
 // ---------------------------------------------------------------------------

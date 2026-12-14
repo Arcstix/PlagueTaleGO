@@ -24,6 +24,8 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "PlagueTaleGO/Audio/AudioTags.h"
+#include "PlagueTaleGO/Audio/BoardAudioSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "PlagueTaleGO/Camera/BoardCameraRig.h"
 #include "TimerManager.h"
@@ -71,7 +73,7 @@ void ACreaturePawn::Spawn()
 
 	// Repart du début du trajet, sans détection ni poursuite en cours
 	PathIndex = 0;
-	Mode = ECreatureMode::Patrol;
+	SetMode(ECreatureMode::Patrol);
 	SyncAnimStateWithMode();
 	DetectionTurnsLeft = 0;
 	DetectionCenter = nullptr;
@@ -89,6 +91,7 @@ void ACreaturePawn::Spawn()
 	SnapToNode(SpawnNode);
 	SetActorHiddenInGame(false);
 	SetLifeState(ECreatureLifeState::Active);
+	PlaySoundOnSelf(AudioTags::Creature_Spawn);
 
 	// Demande GP (11/12/2026) : elle sort du trou → gros tremblement + petit zoom tourné vers elle
 	const UCreatureEntityType* Type = GetCreatureType();
@@ -189,11 +192,48 @@ void ACreaturePawn::SetLifeState(ECreatureLifeState NewState)
 	LifeState = NewState;
 	// Mort : fin de la poursuite, donc fin du tremblement de la poussière (réapparition : elle repart en Patrol),
 	// et le néon revient sur le trajet de patrouille
+	UpdateChaseLoop();
 	UpdateDustShake();
 	RefreshPathLinks();
 	UpdateChaseCameraImpact();   // mort : fin de la poursuite, la caméra revient à la normale
 	UpdateSpawnWarning();        // retirée avec un délai de 0 : signe tout de suite ; réapparue ou partie : signe caché
 	OnLifeStateChanged.Broadcast(this, LifeState);
+}
+
+void ACreaturePawn::SetMode(ECreatureMode NewMode)
+{
+	Mode = NewMode;
+	UpdateChaseLoop();
+}
+
+void ACreaturePawn::UpdateChaseLoop()
+{
+	const bool bShouldRequest = IsActive() && Mode == ECreatureMode::Chase;
+	if (bShouldRequest == bChaseLoopRequested)
+	{
+		return;
+	}
+	bChaseLoopRequested = bShouldRequest;
+
+	if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
+	{
+		if (bShouldRequest)
+		{
+			Audio->AcquireSharedLoop2D(AudioTags::Creature_ChaseLoop, this, GetCreatureType());
+		}
+		else
+		{
+			Audio->ReleaseSharedLoop(AudioTags::Creature_ChaseLoop, this);
+		}
+	}
+}
+
+void ACreaturePawn::PlaySoundOnSelf(FGameplayTag Event) const
+{
+	if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
+	{
+		Audio->PlaySoundAtLocation(Event, GetActorLocation(), GetCreatureType());
+	}
 }
 
 void ACreaturePawn::SetAnimState(ECreatureAnimState NewState)
@@ -477,6 +517,14 @@ void ACreaturePawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		Board->OnPawnMoved.RemoveDynamic(this, &ACreaturePawn::HandlePawnMoved);
 	}
+	if (bChaseLoopRequested)
+	{
+		if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
+		{
+			Audio->ReleaseSharedLoop(AudioTags::Creature_ChaseLoop, this);
+		}
+		bChaseLoopRequested = false;
+	}
 	if (UGameFlowSubsystem* GameFlow = GetWorld() ? GetWorld()->GetSubsystem<UGameFlowSubsystem>() : nullptr)
 	{
 		GameFlow->OnStateChanged.RemoveDynamic(this, &ACreaturePawn::HandleGameFlowStateChanged);
@@ -720,7 +768,7 @@ void ACreaturePawn::StartDetecting(ABoardNode* Center)
 {
 	const UCreatureEntityType* Type = GetCreatureType();
 
-	Mode = ECreatureMode::Detecting;
+	SetMode(ECreatureMode::Detecting);
 	SyncAnimStateWithMode();   // Detection Preparation
 	DetectionCenter = Center;
 	DetectionTurnsLeft = Type ? Type->DetectionDelay : 0;
@@ -751,7 +799,11 @@ void ACreaturePawn::FinishDetecting()
 		// où est le joueur et le poursuit indéfiniment, sans jamais refaire de détection.
 		// Seule sa mort (éclairée, spawn neutralisé) arrête la poursuite. Elle commence au tour suivant.
 		// Elle dessine tout de suite son chemin jusqu'au joueur ; ensuite il ne fait que s'allonger.
-		Mode = ECreatureMode::Chase;
+		if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
+		{
+			Audio->PlaySound2D(AudioTags::Creature_Detected, GetCreatureType());
+		}
+		SetMode(ECreatureMode::Chase);
 		ChasePath.Reset();
 		UpdateChasePath();
 		RefreshPathLinks();  // le néon quitte le trajet de patrouille et suit le chemin vers le joueur
@@ -779,7 +831,7 @@ void ACreaturePawn::FinishDetecting()
 	}
 
 	// Rien trouvé : elle reprend sa Patrol au tour suivant
-	Mode = ECreatureMode::Patrol;
+	SetMode(ECreatureMode::Patrol);
 	UpdateDustShake();
 }
 
@@ -812,6 +864,13 @@ bool ACreaturePawn::Detect(ABoardNode* Center)
 		{
 			ChaseTarget = Traces.Last().Node;
 		}
+	}
+
+	// Une cible trouvée = de la poussière bleue dans la zone (sur le joueur ou une trace)
+	PlaySoundOnSelf(AudioTags::Creature_Inhale);
+	if (ChaseTarget)
+	{
+		PlaySoundOnSelf(AudioTags::Creature_DustInhaled);
 	}
 
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s détecte autour de %s (%d case(s), face %s) : %s"),

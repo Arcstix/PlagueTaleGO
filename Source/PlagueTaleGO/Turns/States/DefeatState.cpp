@@ -25,6 +25,7 @@ void UDefeatState::Enter()
 #endif
 	if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
 	{
+		Audio->StopAllLoops();   // ambiance de chasse
 		Audio->PlaySound2D(AudioTags::Game_Defeat);
 	}
 

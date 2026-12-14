@@ -285,6 +285,15 @@ private:
 
 	void SetLifeState(ECreatureLifeState NewState);
 
+	void SetMode(ECreatureMode NewMode);
+
+	// Ambiance de chasse demandée tant qu'elle est active et en Chase (boucle partagée entre les Créatures)
+	void UpdateChaseLoop();
+	bool bChaseLoopRequested = false;
+
+	// Son court 3D sur la Créature, contexte = son type
+	void PlaySoundOnSelf(FGameplayTag Event) const;
+
 	// Fait le pas suivant, ou finit le tour
 	void ContinueTurn();
 	void FinishTurn();
