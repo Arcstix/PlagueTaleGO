@@ -8,26 +8,11 @@
 #include "PlagueTaleGO/Board/BoardSubsystem.h"
 #include "PlagueTaleGO/Level/BoardLayout.h"
 #include "PlagueTaleGO/Level/BoardPlacementSettings.h"
-#include "PlagueTaleGO/Entities/Creature/CreaturePathVisual.h"
-#include "PlagueTaleGO/Entities/Creature/CreaturePawn.h"
-#include "PlagueTaleGO/Entities/Creature/CreatureSpawnPoint.h"
 #include "PlagueTaleGO/Level/Definitions/BoardEntityType.h"
 #include "Engine/Engine.h"
 #include "PlagueTaleGO/PlagueTaleGO.h"
 #include "PlagueTaleGO/Entities/Player/APlayerPawn.h"
 #include "PlagueTaleGO/Turns/GameFlowSubsystem.h"
-#include "PlagueTaleGO/Items/BoardItemPickup.h"
-#include "PlagueTaleGO/Level/Definitions/BoardItemType.h"
-#include "PlagueTaleGO/UI/BoardHUD.h"
-
-ABoardGameMode::ABoardGameMode()
-{
-	// Par défaut, le visuel C++ ; un BP enfant peut être choisi dans BP_BoardGameMode
-	ItemPickupClass = ABoardItemPickup::StaticClass();
-	CreatureSpawnPointClass = ACreatureSpawnPoint::StaticClass();
-	CreaturePathVisualClass = ACreaturePathVisual::StaticClass();
-	HUDClass = ABoardHUD::StaticClass();
-}
 
 void ABoardGameMode::StartPlay()
 {
@@ -67,17 +52,12 @@ void ABoardGameMode::SpawnBoardEntities()
 		return;
 	}
 
-	// Les pions et les objets de départ sont décrits par le layout du Board (écrit par le Level Editor)
+	// Les pions de départ sont décrits par le layout du Board (écrit par le Level Editor)
 	for (const FBoardCell& Cell : Board->GetLayout().Cells)
 	{
 		for (const FBoardEntityPlacement& Placement : Cell.Entities)
 		{
 			SpawnEntity(Cell, Placement, *BoardSubsystem);
-		}
-
-		for (const FBoardItemPlacement& Placement : Cell.Items)
-		{
-			SpawnItemPickup(Cell, Placement, *BoardSubsystem);
 		}
 	}
 
@@ -128,21 +108,10 @@ void ABoardGameMode::SpawnEntity(const FBoardCell& Cell, const FBoardEntityPlace
 	}
 
 	Pawn->ApplyPlacementSettings(Placement.Settings);
-	Pawn->SetEntityType(Placement.Type);
 	Pawn->FinishSpawning(SpawnTransform);
 
 	// Place le pion et l'enregistre dans UBoardSubsystem
 	Pawn->SnapToNode(Node);
-
-	// Une Créature a un point de spawn visible et un trajet visible
-	if (ACreaturePawn* Creature = Cast<ACreaturePawn>(Pawn))
-	{
-		SpawnCreatureSpawnPoint(*Creature, *Node);
-		if (const ABoard* Board = BoardSubsystem.GetBoard())
-		{
-			SpawnCreaturePathVisual(*Creature, *Board);
-		}
-	}
 
 	// Le pion joueur est celui dont la classe dérive de APlayerPawn
 	if (APlayerPawn* AsPlayer = Cast<APlayerPawn>(Pawn))
@@ -160,100 +129,4 @@ void ABoardGameMode::SpawnEntity(const FBoardCell& Cell, const FBoardEntityPlace
 
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[GameMode] %s créé sur %s (%d, %d)"),
 		*GetNameSafe(Pawn), *GetNameSafe(Node), Cell.Coord.X, Cell.Coord.Y);
-}
-
-void ABoardGameMode::SpawnItemPickup(const FBoardCell& Cell, const FBoardItemPlacement& Placement,
-	UBoardSubsystem& BoardSubsystem)
-{
-	UWorld* World = GetWorld();
-	if (!World || !ItemPickupClass)
-	{
-		return;
-	}
-
-	UBoardItemType* Type = Placement.Type;
-	if (!Type)
-	{
-		UE_LOG(LogPlagueTaleGO, Error, TEXT("[GameMode] Objet sans type sur (%d, %d) : ignoré."), Cell.Coord.X, Cell.Coord.Y);
-		return;
-	}
-
-	ABoardNode* Node = BoardSubsystem.GetNodeAt(Cell.Coord);
-	if (!Node)
-	{
-		UE_LOG(LogPlagueTaleGO, Error, TEXT("[GameMode] Pas d'acteur pour la case (%d, %d) : objet %s ignoré (niveau non synchronisé)."),
-			Cell.Coord.X, Cell.Coord.Y, *GetNameSafe(Type));
-		return;
-	}
-
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-	ABoardItemPickup* Pickup = World->SpawnActor<ABoardItemPickup>(
-		ItemPickupClass, Node->GetActorLocation(), FRotator::ZeroRotator, Params);
-	if (!Pickup)
-	{
-		UE_LOG(LogPlagueTaleGO, Error, TEXT("[GameMode] Impossible de créer le visuel de %s sur %s."),
-			*GetNameSafe(Type), *GetNameSafe(Node));
-		return;
-	}
-
-	Pickup->Setup(Type);
-
-	// Le Board devient la référence : c'est lui qui sait qu'un objet est sur cette case
-	BoardSubsystem.RegisterItem(Node, Type, Pickup);
-
-	UE_LOG(LogPlagueTaleGO, Log, TEXT("[GameMode] Objet %s posé sur %s (%d, %d)"),
-		*GetNameSafe(Type), *GetNameSafe(Node), Cell.Coord.X, Cell.Coord.Y);
-}
-
-void ABoardGameMode::SpawnCreatureSpawnPoint(ACreaturePawn& Creature, ABoardNode& Node)
-{
-	UWorld* World = GetWorld();
-	if (!World || !CreatureSpawnPointClass)
-	{
-		return;
-	}
-
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-	ACreatureSpawnPoint* SpawnPoint = World->SpawnActor<ACreatureSpawnPoint>(
-		CreatureSpawnPointClass, Node.GetActorLocation(), FRotator::ZeroRotator, Params);
-	if (!SpawnPoint)
-	{
-		UE_LOG(LogPlagueTaleGO, Error, TEXT("[GameMode] Impossible de créer le point de spawn de %s sur %s."),
-			*GetNameSafe(&Creature), *GetNameSafe(&Node));
-		return;
-	}
-
-	SpawnPoint->Setup(&Creature, &Node);
-	Creature.SetSpawn(SpawnPoint, &Node);
-
-	UE_LOG(LogPlagueTaleGO, Log, TEXT("[GameMode] Point de spawn de %s posé sur %s"),
-		*GetNameSafe(&Creature), *GetNameSafe(&Node));
-}
-
-void ABoardGameMode::SpawnCreaturePathVisual(ACreaturePawn& Creature, const ABoard& Board)
-{
-	UWorld* World = GetWorld();
-	if (!World || !CreaturePathVisualClass)
-	{
-		return;
-	}
-
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-	// À l'origine : les cubes sont placés en coordonnées monde
-	ACreaturePathVisual* PathVisual = World->SpawnActor<ACreaturePathVisual>(
-		CreaturePathVisualClass, FVector::ZeroVector, FRotator::ZeroRotator, Params);
-	if (!PathVisual)
-	{
-		UE_LOG(LogPlagueTaleGO, Error, TEXT("[GameMode] Impossible de créer le trajet visible de %s."), *GetNameSafe(&Creature));
-		return;
-	}
-
-	PathVisual->Setup(&Creature, &Board);
-	Creature.SetPathVisual(PathVisual);
 }

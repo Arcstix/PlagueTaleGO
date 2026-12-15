@@ -13,9 +13,7 @@ class UBoardEditTool;
 class UBoardLayoutDraft;
 class UBoardNodeType;
 class UBoardPlacementSettings;
-class UCreaturePlacementSettings;
 class ABoard;
-class UBoardCameraView;
 
 /**
  * Crée l'outil « Board » quand le mode le demande.
@@ -144,10 +142,6 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Selected Cell", meta = (DisplayName = "Items", ToolTip = "Items placed on this cell. Use + to add one.", EditCondition = "bHasSelection", EditConditionHides))
 	TArray<FBoardItemPlacement> Items;
 
-	// Point de vue appliqué quand le joueur arrive sur cette case. Vide = la caméra ne change pas.
-	UPROPERTY(EditAnywhere, Category = "Selected Cell", meta = (DisplayName = "Camera View", ToolTip = "Camera view used as the new default view when the player arrives on this cell. Empty = the camera does not change.", EditCondition = "bHasSelection", EditConditionHides))
-	TObjectPtr<UBoardCameraView> CameraView;
-
 	// Problèmes de validation qui concernent cette case
 	UPROPERTY(VisibleAnywhere, Category = "Selected Cell", meta = (DisplayName = "Cell Problems", ToolTip = "Validation problems that concern this cell.", EditFixedSize, EditCondition = "bHasSelection", EditConditionHides))
 	TArray<FString> CellProblems;
@@ -155,22 +149,6 @@ public:
 	// Ferme cette section (Échap fait de même)
 	UFUNCTION(CallInEditor, Category = "Selected Cell", meta = (DisplayName = "Deselect", ToolTip = "Closes this section (Escape does the same)."))
 	void Deselect();
-
-	// --- Trajet de la Créature ---
-
-	// Vrai pendant l'édition du trajet (non affiché : pilote l'affichage de l'aide ci-dessous)
-	UPROPERTY(Transient)
-	bool bEditingCreaturePath = false;
-
-	// Aide affichée pendant l'édition du trajet
-	UPROPERTY(VisibleAnywhere, Transient, Category = "Creature Path", meta = (DisplayName = "Path Editing", MultiLine = true,
-		ToolTip = "Shown while the creature path is being edited.", EditCondition = "bEditingCreaturePath", EditConditionHides))
-	FText PathEditingHint;
-
-	// Démarre ou arrête l'édition du trajet de la Créature posée sur la case sélectionnée
-	UFUNCTION(CallInEditor, Category = "Creature Path", meta = (DisplayName = "Edit Creature Path",
-		ToolTip = "Starts or stops editing the path of the creature placed on the selected cell. While editing, left click extends the path."))
-	void ToggleCreaturePathEditing();
 
 	TWeakObjectPtr<UBoardEditTool> ParentTool;
 };
@@ -238,7 +216,7 @@ public:
 
 	// --- IInteractiveToolNestedAcceptCancelAPI : Échap (tracé en cours, puis sélection) ---
 	virtual bool SupportsNestedCancelCommand() override { return true; }
-	virtual bool CanCurrentlyNestedCancel() override { return IsStrokeActive() || SelectedCell.IsSet() || PathEditCell.IsSet(); }
+	virtual bool CanCurrentlyNestedCancel() override { return IsStrokeActive() || SelectedCell.IsSet(); }
 	virtual bool ExecuteNestedCancelCommand() override;
 
 	bool IsStrokeActive() const { return StrokeKind != EStrokeKind::None && !bStrokeCancelled; }
@@ -249,9 +227,6 @@ public:
 	// --- Sélection ---
 	void SelectCell(FIntPoint Coord);
 	void ClearSelection();
-	
-	// --- Trajet de la Créature (bouton du panneau) ---
-	void ToggleCreaturePathEditing();
 
 	// --- Boutons du panneau ---
 	void RequestSubmit();
@@ -324,21 +299,6 @@ private:
 	// Affiche l'aide contextuelle correspondant à ce qui est survolé
 	void UpdateHoverMessage();
 
-	// --- Trajet de la Créature ---
-
-	void StartPathEditing(FIntPoint SpawnCoord);
-	void StopPathEditing();
-
-	// Clic gauche pendant l'édition du trajet (remplace le tracé)
-	void HandlePathClick(FIntPoint Cell);
-
-	// Modifie les réglages de la Créature en cours d'édition, dans le brouillon (une étape Ctrl+Z).
-	// Edit reçoit une COPIE des réglages et renvoie true s'il l'a changée.
-	void EditCreaturePath(const FText& Description, TFunctionRef<bool(UCreaturePlacementSettings&)> Edit);
-
-	// Réglages de la première Créature posée sur Coord (nullptr si aucune, ou si elle n'a pas de réglages)
-	static const UCreaturePlacementSettings* FindCreatureSettings(const FBoardLayout& Layout, FIntPoint Coord);
-	
 	UPROPERTY()
 	TObjectPtr<UBoardEditToolProperties> Properties;
 
@@ -356,9 +316,6 @@ private:
 
 	// Case sélectionnée (section « Selected Cell » du panneau)
 	TOptional<FIntPoint> SelectedCell;
-
-	// Case de spawn de la Créature dont on édite le trajet (vide = pas d'édition)
-	TOptional<FIntPoint> PathEditCell;
 
 	// Vrai pendant que les détails sont recopiés dans le brouillon (ne pas les recharger au même moment)
 	bool bApplyingDetails = false;

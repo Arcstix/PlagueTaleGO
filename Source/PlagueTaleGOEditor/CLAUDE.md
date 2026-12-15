@@ -165,7 +165,7 @@ UBoardSubsystem (graphe = acteurs + Layout.Links)    ABoardGameMode (pions = Lay
 
 | Classe | Champs propres | Utilisé par |
 |---|---|---|
-| `UBoardDefinition` (base) | `DisplayName`, `Description` (aide), `EditorColor`, `Icon`, `SortOrder`, `SettingsClass`, `SoundOverrides` | Palette du Level Editor ; `SoundOverrides` : sons propres au type (`/Source/PlagueTaleGO/Audio/CLAUDE.md`) |
+| `UBoardDefinition` (base) | `DisplayName`, `Description` (aide), `EditorColor`, `Icon`, `SortOrder`, `SettingsClass` | Palette du Level Editor |
 | `UBoardNodeType` | `Behaviors` (tags `Board.Node.*`), `NodeClass`, `Mesh`, `MaterialOverrides`, `MeshScale` | `ABoardNode` (visuel, `HasBehavior`) |
 | `UBoardEntityType` | `PawnClass` ; `IsPlayer()` si dérivé de `APlayerPawn` | `ABoardGameMode` (spawn) |
 | `UBoardItemType` | `ItemClass` | (futur système d'objets) |
@@ -179,7 +179,7 @@ Convention d'assets : `Content/Data/Nodes/DA_Node_<Nom>`, `Content/Data/Entities
 
 | Tag | Testé par | Effet |
 |---|---|---|
-| `Board.Node.Exit` | `ABoardNode::IsExit` → `UGameFlowSubsystem` (victoire) | Atteindre la case fait gagner. Toujours accessible, même dans un niveau avec une Créature |
+| `Board.Node.Exit` | `ABoardNode::IsExit` → `UGameFlowSubsystem` (victoire) | Atteindre la case fait gagner |
 | `Board.Node.Blocked` | `ABoardNode::IsBlocked` → `UBoardSubsystem::TryMovePawn`, `FindPath` | Case infranchissable |
 
 `ABoardNode::SetBlocked` pose un blocage **temporaire en jeu** (non sauvegardé), indépendant du tag.
@@ -240,9 +240,6 @@ toujours être coloré automatiquement, en discuter avec les GD (ce serait une r
 4. Dans le mode « Board Editor », les réglages sont créés automatiquement quand on choisit le type d'une case, d'une
    entité ou d'un objet (section « Selected Cell »). Les placements déjà soumis les reçoivent à leur prochaine édition ;
    en attendant, gérer `Settings == nullptr` (valeurs par défaut).
-Exemple existant : `UPlayerPlacementSettings` (`Entities/Player/PlayerPlacementSettings.h`, choisi dans `DA_Entity_Player`) :
-durée de la poussière bleue par niveau. Réglage optionnel avec une case *Override* (`InlineEditConditionToggle` +
-`EditCondition`) : décochée, la valeur du BP du pion s'applique, et la changer met à jour tous les niveaux.
 
 **Ajouter ou modifier un geste de l'outil « Board »**
 1. Mettre à jour d'abord le tableau des gestes (§ 1) et le valider avec l'équipe.
@@ -429,8 +426,6 @@ ne pourrait plus être converti.
 | 12/11/2026 | Interface de l'outil en anglais uniquement (panneau, messages de validation, métadonnées des Data Assets du plateau) ; pas de traduction française | Choix de l'équipe : la localisation native UE (Localization Dashboard, `.po`) était trop lourde à maintenir. Les textes restent en `LOCTEXT` : une traduction reste possible plus tard sans toucher au code |
 | 12/11/2026 | Logs, aide des commandes console et commentaires restent en français | Destinés aux programmeurs de l'équipe |
 | 15/11/2026 | Objets (règles de jeu) : 1) quand le joueur se déplace sur une case objet, sa première action au prochain tour est de l'utiliser, avant de pouvoir se déplacer dans le même tour ; 2) le nombre d'utilisations d'une case objet est une règle de l'objet, choisie par le GD : une seule fois, X fois, ou à chaque passage sur la case ; épuisée, la case redevient normale ; 3) le joueur étant obligé de se déplacer après l'utilisation, il ne peut pas être encore sur la case à la fin du tour suivant (y revenir plus tard = nouveau passage) ; 4) un ennemi ne peut pas aller sur une case objet | Règles validées par l'équipe ; réglage prévu dans le Data Asset d'objet (`UBoardItemType` : `bUnlimitedUses`, `MaxUses`) ; interdiction des ennemis à appliquer dans `UBoardSubsystem::TryMovePawn` et `FindPath` |
-| 05/12/2026 | Portes des sorties placées automatiquement : une par lien de chaque sortie (`AExitDoor::ComputePlacements`, règle partagée jeu / aperçu) ; réglage manuel `UExitNodeSettings::DoorSide` supprimé | Le réglage limitait chaque sortie à une porte, posée à la main ; chaque accès à la sortie est maintenant fermé visuellement |
-| 10/12/2026 | Portes des sorties supprimées (`AExitDoor`, création dans `ABoardGameMode`, aperçu dans l'outil) : la sortie est accessible à tout moment | Choix GD : l'objectif est d'atteindre la sortie, neutraliser les points de spawn n'est plus requis |
 
 ## 10. Pièges UE rencontrés
 
