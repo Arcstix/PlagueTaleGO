@@ -56,6 +56,32 @@ namespace BoardDirection
 	{
 		return 90.f * static_cast<uint8>(Direction);
 	}
+
+	// Quart de tour à droite / à gauche, vu de dessus (Nord → Est → Sud → Ouest)
+	inline EBoardDirection TurnRight(EBoardDirection Direction)
+	{
+		return static_cast<EBoardDirection>((static_cast<uint8>(Direction) + 1) % 4);
+	}
+
+	inline EBoardDirection TurnLeft(EBoardDirection Direction)
+	{
+		return static_cast<EBoardDirection>((static_cast<uint8>(Direction) + 3) % 4);
+	}
+
+	// Direction d'un pas entre deux cases voisines (ex. (1, 0) → North). Faux si ce n'est pas un pas en croix.
+	inline bool FromGridOffset(FIntPoint Offset, EBoardDirection& OutDirection)
+	{
+		for (uint8 Index = 0; Index < 4; ++Index)
+		{
+			const EBoardDirection Candidate = static_cast<EBoardDirection>(Index);
+			if (ToGridOffset(Candidate) == Offset)
+			{
+				OutDirection = Candidate;
+				return true;
+			}
+		}
+		return false;
+	}
 }
 
 // Un lien explicite entre deux cases voisines, toujours rangé dans le même ordre.

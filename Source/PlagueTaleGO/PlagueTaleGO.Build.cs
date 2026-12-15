@@ -11,7 +11,10 @@ public class PlagueTaleGO : ModuleRules
 		// GameplayTags : comportements des types de cases (Board.Node.*), utilisés dans des headers publics
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "GameplayTags" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		// DeveloperSettings : UBoardAudioSettings (page « Board Audio » des Project Settings)
+		// Niagara : ABlueDustTrace (visuel de la poussière bleue). Plugin Niagara actif par défaut dans UE5
+		// UMG, Slate, SlateCore : widgets de l'interface (UI/)
+		PrivateDependencyModuleNames.AddRange(new string[] { "DeveloperSettings", "Niagara", "UMG", "Slate", "SlateCore" });
 		
 		if (Target.bBuildEditor) { PrivateDependencyModuleNames.Add("UnrealEd"); }
 

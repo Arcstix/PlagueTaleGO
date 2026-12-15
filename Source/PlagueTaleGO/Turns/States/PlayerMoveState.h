@@ -21,10 +21,18 @@ public:
 	// Le joueur peut cliquer tant que son déplacement n'a pas commencé
 	virtual bool AllowsPlayerInput() const override { return !bMoveInProgress; }
 
+	virtual bool IsNodeSelectable(ABoardNode* Node) const override;
+
 private:
 	
 	UFUNCTION()
 	void HandleMoveFinished(ABoardPawn* MovedPawn);
+
+	// --- Feedback : liens accessibles ---
+	// Allume en néon le trait entre la case du joueur et chaque voisine où il peut aller (CanMovePawn == Accepted)
+	void ShowReachableLinks() const;
+	// Éteint tous les traits (début du déplacement, sortie de l'état)
+	void HideReachableLinks() const;
 
 	bool bMoveInProgress = false;
 };

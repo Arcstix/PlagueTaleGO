@@ -12,6 +12,15 @@
 #include "States/PlayerMoveState.h"
 #include "States/StartState.h"
 #include "States/VictoryState.h"
+#include "PlagueTaleGO/Items/BoardItem.h"
+#include "PlagueTaleGO/Board/BoardNode.h"
+#include "PlagueTaleGO/Level/Definitions/BoardItemType.h"
+#include "PlagueTaleGO/Audio/AudioTags.h"
+#include "PlagueTaleGO/Audio/BoardAudioSubsystem.h"
+#include "EngineUtils.h"
+#include "PlagueTaleGO/Entities/Creature/CreaturePawn.h"
+// Include complet : convertir UBoardNodeType* en UBoardDefinition* (contexte audio) exige la classe complète
+#include "PlagueTaleGO/Level/Definitions/BoardNodeType.h"
 
 // ---------------------------------------------------------------------------
 // Cycle de vie
@@ -79,9 +88,56 @@ bool UGameFlowSubsystem::SubmitPlayerIntent(const FPlayerIntent& Intent)
 	return CurrentState && CurrentState->HandleIntent(Intent);
 }
 
+void UGameFlowSubsystem::SubmitHover(ABoardNode* Node)
+{
+	if (CurrentState && CanPlayerAct())
+	{
+		CurrentState->HandleHover(Node);
+		PlayHoverSound(Node);
+	}
+}
+
+void UGameFlowSubsystem::PlayHoverSound(ABoardNode* Node) const
+{
+	// Case quittée (Node nul) ou case où le joueur ne peut rien faire : silence.
+	// IsNodeSelectable de l'état courant : voisines reliées pendant le déplacement, cases jaunes pendant le choix d'un objet.
+	if (!Node || !CurrentState || !CurrentState->IsNodeSelectable(Node))
+	{
+		return;
+	}
+	UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this);
+	if (!Audio)
+	{
+		return;
+	}
+
+	// Case qui donne un objet : son propre au type d'objet. Sinon : son de la case, propre à son type.
+	const UBoardSubsystem* Board = GetBoard();
+	if (UBoardItemType* ItemType = Board ? Board->GetItemTypeAt(Node) : nullptr)
+	{
+		Audio->PlaySound2D(AudioTags::UI_HoverItem, ItemType);
+	}
+	if (Node->GetNodeType())
+	{
+		Audio->PlaySound2D(AudioTags::UI_HoverNode, Node->GetNodeType());
+	}
+}
+
+bool UGameFlowSubsystem::IsNodeSelectable(ABoardNode* Node) const
+{
+	return CurrentState && CanPlayerAct() && CurrentState->IsNodeSelectable(Node);
+}
+
 bool UGameFlowSubsystem::CanPlayerAct() const
 {
 	return CurrentState && CurrentState->AllowsPlayerInput();
+}
+
+UBoardItem* UGameFlowSubsystem::ConsumePendingItem()
+{
+	UBoardItem* Item = PendingItem;
+	PendingItem = nullptr;
+	return Item;
 }
 
 // ---------------------------------------------------------------------------
@@ -108,12 +164,17 @@ TSubclassOf<UGameFlowState> UGameFlowSubsystem::DecideNextState() const
 
 	if (CurrentState->IsA<UPlayerMoveState>())
 	{
+		// Le joueur s'est déplacé sur la tête d'une Créature : défaite, avant même la victoire
+		if (IsPlayerCaught())
+		{
+			return UDefeatState::StaticClass();
+		}
+		
 		const UBoardSubsystem* Board = GetBoard();
 		if (Board && PlayerPawn && Board->IsExit(PlayerPawn->GetCurrentNode()))
 		{
 			return UVictoryState::StaticClass();
 		}
-		// Ramassage de l'objet de la case ici
 		return UEnemyTurnState::StaticClass();
 	}
 
@@ -130,6 +191,65 @@ TSubclassOf<UGameFlowState> UGameFlowSubsystem::DecideNextState() const
 	return nullptr;
 }
 
+// ---------------------------------------------------------------------------
+// Conséquences des états
+// ---------------------------------------------------------------------------
+void UGameFlowSubsystem::HandleFinishedState()
+{
+	if (!CurrentState)
+	{
+		return;   // début de partie : aucun état n'a encore fini
+	}
+
+	if (CurrentState->IsA<UPlayerMoveState>())
+	{
+		TryPickUpItem();
+	}
+}
+
+void UGameFlowSubsystem::TryPickUpItem()
+{
+	UBoardSubsystem* Board = GetBoard();
+	ABoardNode* Node = PlayerPawn ? PlayerPawn->GetCurrentNode() : nullptr;
+	if (!Board || !Node)
+	{
+		return;
+	}
+
+	// La victoire reste prioritaire : sur une sortie, on gagne sans prendre l'objet
+	if (Board->IsExit(Node) || !Board->HasItemAt(Node))
+	{
+		return;
+	}
+
+	// Un seul objet en attente : il est toujours utilisé au tour suivant, donc ce cas ne devrait pas arriver
+	if (PendingItem)
+	{
+		UE_LOG(LogPlagueTaleGO, Warning, TEXT("[GameFlow] Un objet est déjà en attente : %s n'est pas pris."),
+			*GetNameSafe(Node));
+		return;
+	}
+
+	UBoardItemType* Type = Board->ConsumeItemAt(Node);
+	if (!Type || !Type->ItemClass)
+	{
+		UE_LOG(LogPlagueTaleGO, Error, TEXT("[GameFlow] Objet sans ItemClass sur %s : rien n'est pris."), *GetNameSafe(Node));
+		return;
+	}
+
+	// L'objet appartient au chef d'orchestre jusqu'à son utilisation
+	PendingItem = NewObject<UBoardItem>(this, Type->ItemClass);
+	PendingItem->SetItemType(Type);
+
+	if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
+	{
+		Audio->PlaySoundAtLocation(AudioTags::Item_Pickup, Node->GetActorLocation(), Type);
+	}
+
+	UE_LOG(LogPlagueTaleGO, Log, TEXT("[GameFlow] Objet pris sur %s : %s"),
+		*GetNameSafe(Node), *GetNameSafe(PendingItem));
+}
+
 TSubclassOf<UGameFlowState> UGameFlowSubsystem::StartOfPlayerTurn() const
 {
 	// Objet en attente → il doit être utilisé avant de bouger
@@ -140,6 +260,20 @@ TSubclassOf<UGameFlowState> UGameFlowSubsystem::StartOfPlayerTurn() const
 
 bool UGameFlowSubsystem::IsPlayerCaught() const
 {
+	const ABoardNode* PlayerNode = PlayerPawn ? PlayerPawn->GetCurrentNode() : nullptr;
+	if (!PlayerNode)
+	{
+		return false;
+	}
+
+	// Le joueur partage sa case avec la tête d'une Créature active (être vu ne suffit pas : la Créature le poursuit)
+	for (TActorIterator<ACreaturePawn> It(GetWorld()); It; ++It)
+	{
+		if (It->IsActive() && It->GetCurrentNode() == PlayerNode)
+		{
+			return true;
+		}
+	}
 	return false;
 }
 
@@ -151,6 +285,8 @@ void UGameFlowSubsystem::Advance()
 	do
 	{
 		bAdvanceRequested = false;
+
+		HandleFinishedState();
 
 		const TSubclassOf<UGameFlowState> Next = DecideNextState();
 		if (!Next)

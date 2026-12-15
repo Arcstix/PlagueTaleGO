@@ -38,6 +38,12 @@ public:
 	// Seul point d'entrée du controller : transmis à l'état courant
 	bool SubmitPlayerIntent(const FPlayerIntent& Intent);
 
+	// Survol transmis par le controller : passé à l'état courant s'il accepte les entrées
+	void SubmitHover(ABoardNode* Node);
+
+	// Vrai si le joueur peut agir ET que l'état courant accepterait un clic sur cette case
+	bool IsNodeSelectable(ABoardNode* Node) const;
+
 	UFUNCTION(BlueprintPure, Category = "GameFlow")
 	bool CanPlayerAct() const;
 
@@ -53,6 +59,12 @@ public:
 	// Objet ramassé, à utiliser au début du prochain tour joueur
 	bool HasPendingItem() const { return PendingItem != nullptr; }
 
+	UFUNCTION(BlueprintPure, Category = "GameFlow")
+	UBoardItem* GetPendingItem() const { return PendingItem; }
+
+	// Rend l'objet en attente et le retire (appelé par UItemUseState une fois l'objet utilisé)
+	UBoardItem* ConsumePendingItem();
+
 	// UI, debug, sons…
 	UPROPERTY(BlueprintAssignable, Category = "GameFlow")
 	FOnGameFlowStateChanged OnStateChanged;
@@ -60,6 +72,17 @@ public:
 private:
 	// Toutes les règles de transition sont ICI et nulle part ailleurs
 	TSubclassOf<UGameFlowState> DecideNextState() const;
+
+	// Conséquences de l'état qui vient de finir (ex. prendre l'objet de la case).
+	// Appelé par Advance juste avant DecideNextState, qui reste const : décider ne modifie rien.
+	void HandleFinishedState();
+
+	// Si le joueur est sur une case qui donne un objet : le prend et le met en attente
+	void TryPickUpItem();
+
+	// Son de survol : seulement sur une case cliquable dans l'état courant (son différent si elle donne un objet)
+	void PlayHoverSound(ABoardNode* Node) const;
+	
 	TSubclassOf<UGameFlowState> StartOfPlayerTurn() const;
 	bool IsPlayerCaught() const;
 
