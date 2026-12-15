@@ -107,7 +107,7 @@ Un son sans Sound Class prend `SC_SFX` (classe par défaut) et suit donc Effets 
 > ⚠️ **Agent : tenir ce tableau à jour dans le même changement que le code** (ajout, déplacement, suppression d'un
 > événement), puis la liste du guide partagé. Les événements ne sont pas figés : indiquer le statut.
 
-État au 13/12/2026 (sons de la Créature, ramassage, clic refusé : branche `feature/sound-design`) :
+État au 15/12/2026 (Créature : `Preparing` ajouté, `DustInhaled` retiré ; branche `feature/sound-design`) :
 
 | Tag | Déclencheur | Nature | Contexte (varie selon) | Statut |
 |---|---|---|---|---|
@@ -121,8 +121,8 @@ Un son sans Sound Class prend `SC_SFX` (classe par défaut) et suit donc Effets 
 | `Audio.UI.ClickDenied` | `ABoardPlayerController::TryPlayDeniedClickSound` : relâchement d'un clic sur une case non jouable, appuyée quand `CanPlayerAct()`, curseur déplacé de moins de `DeniedClickMaxDistance` px (réglé dans le BP du controller, 8 par défaut) | 2D, court | Type de la case cliquée | Branché, sans son |
 | `Audio.Creature.Spawn` | `ACreaturePawn::Spawn` (réapparition sur son trou ; rien au début du niveau, elle y est déjà) | 3D, court | Type de la Créature | Branché, sans son |
 | `Audio.Creature.Move` | `ABoardPawn::BeginMove` via `MoveSoundEvent` (**à régler dans `BP_WormPawn`**) | 3D, court | Type de la case de destination | À régler dans le BP |
-| `Audio.Creature.Inhale` | `ACreaturePawn::Detect` (chaque détection, avec les particules de la zone) | 3D, court | Type de la Créature | Branché, sans son |
-| `Audio.Creature.DustInhaled` | `ACreaturePawn::Detect`, en plus de `Inhale` si la zone contient le joueur ou une trace | 3D, court | Type de la Créature | Branché, sans son |
+| `Audio.Creature.Preparing` | `ACreaturePawn::SetPreparingLoop`, appelée par `Show/HideUpcomingDetectionZone` : tour d'alerte avant une détection (zone qui clignote, vignette), jusqu'au début de la détection. Coupée aussi si elle est retirée ou réapparaît, et en fin de partie | 3D, **boucle** attachée (asset en boucle) | Type de la Créature | Branché, sans son |
+| `Audio.Creature.Inhale` | `ACreaturePawn::Detect`, juste après la fin de `Preparing` (fondu 0,15 s), poussière trouvée ou non | 3D, court | Type de la Créature | Branché, sans son |
 | `Audio.Creature.Detected` | `ACreaturePawn::FinishDetecting` (début de la chasse : joueur ou trace trouvé) | 2D, court | Type de la Créature | Branché, sans son |
 | `Audio.Creature.ChaseLoop` | `ACreaturePawn::UpdateChaseLoop` : boucle partagée, tant qu'au moins une Créature est active et en Chase. Coupée à sa mort / son retrait et en fin de partie | 2D, **boucle** (asset en boucle) | Type de la première Créature qui chasse | Branché, sans son |
 | `Audio.Menu.ButtonHover` | `UMenuNavigableWidget` : un bouton ou une option devient surligné (survol souris ou sélection clavier). Réglable par instance (`Hover Sound`) | 2D, court | — | Branché |
@@ -161,14 +161,14 @@ En PIE, console du jeu (touche **²** en AZERTY). Absentes du build Shipping.
 
 | Où | Réglage |
 |---|---|
-| Project Settings > Game > Board Audio | `Library` = `DA_AudioLibrary` ; `Volume Channels` = Master (`SC_Master`), Music (`SC_Music`), Effects (`SC_SFX`) |
+| Project Settings > Game > Board Audio | `Library` = `/Game/Data/Audio/DA_AudioLibrary` ; `Volume Channels` = Master (`SC_Master`), Music (`SC_Music`), Effects (`SC_SFX`) |
 | `DefaultEngine.ini` | `GameUserSettingsClassName=/Script/PlagueTaleGO.BoardGameUserSettings` (sauvegarde des volumes) |
 | Project Settings > Engine > Audio | `Default Sound Class` = `SC_SFX` |
-| Project Settings > Packaging | `Additional Asset Directories to Cook` += `/Game/Audio` (§ 9) |
+| Project Settings > Packaging | `Additional Asset Directories to Cook` += `/Game/Audio`, `/Game/Data/Audio` (§ 9) |
 | `DA_AudioLibrary` | `Default Attenuation` = `ATT_Default` |
 | `PlagueTaleGO.Build.cs` | module `DeveloperSettings` (privé) |
 
-`Content/Audio/` : `DA_AudioLibrary`, `Classes/` (`SC_`), `Settings/` (`ATT_`, `SCon_`). Sons (`SW_` Sound Wave, `MSS_`
+`Content/Data/Audio/` : `DA_AudioLibrary`. `Content/Audio/` : `Classes/` (`SC_`), `Settings/` (`ATT_`, `SCon_`). Sons (`SW_` Sound Wave, `MSS_`
 MetaSound Source) : `Content/Assets/Audio/` (`SFX/`, `Music/`…), cuits via les références de `DA_AudioLibrary`. Pas de Sound Cue.
 
 ## 8. Journal des décisions
@@ -195,6 +195,7 @@ MetaSound Source) : `Content/Assets/Audio/` (`SFX/`, `Music/`…), cuits via les
 | 13/12/2026 | Détection : `Inhale` toujours, `DustInhaled` en plus si poussière, `Detected` (2D) au début de la chasse, joueur **ou** trace | Choix de l'équipe : trois moments distincts |
 | 13/12/2026 | Ambiance de chasse = boucle 2D **partagée** (`AcquireSharedLoop2D` / `ReleaseSharedLoop`), coupée en fin de partie (`StopAllLoops` dans Victory / Defeat) | Plusieurs Créatures possibles : un seul battement de cœur, qui ne s'arrête qu'avec la dernière chasse |
 | 13/12/2026 | Clic refusé : seulement une case, seulement si le joueur peut agir, seulement sans glisser (seuil en pixels) | Un clic sur une case non jouable lance aussi le glisser de la caméra |
+| 15/12/2026 | `DustInhaled` retiré ; `Preparing` (boucle 3D) pendant le tour d'alerte, accrochée au visuel existant (`Show/HideUpcomingDetectionZone`), puis `Inhale` | `DustInhaled` se superposait à `Detected` ; un seul point d'entrée / sortie pour le visuel et le son du tour d'alerte |
 
 ## 9. Pièges UE rencontrés
 
@@ -204,7 +205,10 @@ MetaSound Source) : `Content/Assets/Audio/` (`SFX/`, `Music/`…), cuits via les
 - **`VisibleInstanceOnly` n'apparaît pas dans les Class Defaults d'un BP** : en PIE, Shift+F1, puis sélectionner
   l'instance dans l'Outliner (équivalent de l'arbre « Remote » de Godot).
 - **Référence soft dans un `.ini`** : rien ne garantit que le packaging suive le chemin de la bibliothèque →
-  `/Game/Audio` dans *Additional Asset Directories to Cook*, sinon le jeu packagé peut être muet.
+  son dossier dans *Additional Asset Directories to Cook*, sinon le jeu packagé peut être muet.
+- **Déplacer `DA_AudioLibrary`** : le `.ini` garde l'ancien chemin, qui ne marche que grâce au redirecteur laissé par l'éditeur.
+  Après un *Fix Up Redirectors*, plus aucun son ne joue (« Aucun son pour … »). Remettre `Library` dans Project Settings > Board Audio
+  après chaque déplacement (incident du 15/12/2026).
 - **Son 3D sans atténuation = entendu partout comme un son 2D** → `DefaultAttenuation` de la bibliothèque.
 - **Le listener est la caméra**, loin du plateau : une atténuation trop courte rend les sons 3D presque inaudibles
   (point de départ : Inner Radius 3000, Falloff 3000).

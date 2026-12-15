@@ -49,11 +49,11 @@ namespace AudioTags
 	// Début de chaque pas (3D, son court ; contexte : type de la case de destination). Joué via ABoardPawn::MoveSoundEvent, réglé dans BP_WormPawn
 	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Creature_Move);
 
-	// Détection : elle aspire sa zone, à chaque détection (3D, son court)
-	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Creature_Inhale);
+	// Tour d'alerte avant une détection : de l'affichage de la zone jusqu'à l'aspiration (boucle 3D attachée)
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Creature_Preparing);
 
-	// Détection : en plus de Inhale, si la zone contient le joueur ou une trace (3D, son court)
-	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Creature_DustInhaled);
+	// Détection : elle aspire sa zone, juste après Preparing, poussière trouvée ou non (3D, son court)
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Creature_Inhale);
 
 	// Début de la chasse : joueur ou trace trouvé (2D, son court)
 	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Creature_Detected);

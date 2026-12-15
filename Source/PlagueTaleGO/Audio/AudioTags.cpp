@@ -13,8 +13,8 @@ namespace AudioTags
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_Spawn, "Audio.Creature.Spawn", "Créature : réapparition sur son trou (3D).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_Move, "Audio.Creature.Move", "Créature : début de chaque pas (3D). Réglé dans BP_WormPawn (Move Sound Event).");
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_Inhale, "Audio.Creature.Inhale", "Créature : aspiration de la zone, à chaque détection (3D).");
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_DustInhaled, "Audio.Creature.DustInhaled", "Créature : poussière bleue aspirée, si la zone contient le joueur ou une trace (3D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_Preparing, "Audio.Creature.Preparing", "Créature : tour d'alerte avant une détection, jusqu'à l'aspiration (boucle 3D).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_Inhale, "Audio.Creature.Inhale", "Créature : aspiration de la zone, juste après Preparing, poussière trouvée ou non (3D).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_Detected, "Audio.Creature.Detected", "Créature : début de la chasse, joueur ou trace trouvé (2D).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_ChaseLoop, "Audio.Creature.ChaseLoop", "Ambiance de chasse, tant qu'une Créature chasse (boucle 2D).");
 

@@ -26,6 +26,7 @@
 #include "NiagaraSystem.h"
 #include "PlagueTaleGO/Audio/AudioTags.h"
 #include "PlagueTaleGO/Audio/BoardAudioSubsystem.h"
+#include "Components/AudioComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "PlagueTaleGO/Camera/BoardCameraRig.h"
 #include "TimerManager.h"
@@ -538,6 +539,7 @@ void ACreaturePawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	UpdateChaseCameraImpact();
 	SetInhaleVignette(false);
 	SetInhaleAspiration(false);
+	SetPreparingLoop(false);
 	if (PathVisual)
 	{
 		PathVisual->HideSpawnWarning();
@@ -866,12 +868,7 @@ bool ACreaturePawn::Detect(ABoardNode* Center)
 		}
 	}
 
-	// Une cible trouvée = de la poussière bleue dans la zone (sur le joueur ou une trace)
 	PlaySoundOnSelf(AudioTags::Creature_Inhale);
-	if (ChaseTarget)
-	{
-		PlaySoundOnSelf(AudioTags::Creature_DustInhaled);
-	}
 
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[Creature] %s détecte autour de %s (%d case(s), face %s) : %s"),
 		*GetName(), *GetNameSafe(Center), Zone.Num(), *UEnum::GetValueAsString(Facing),
@@ -889,6 +886,7 @@ void ACreaturePawn::ShowUpcomingDetectionZone()
 	}
 	SetInhaleVignette(true);   // elle prend son souffle : les bords de l'écran foncent
 	SetInhaleAspiration(true); // et aspire déjà un peu, en blanc, autour de sa tête
+	SetPreparingLoop(true);
 }
 
 void ACreaturePawn::HideUpcomingDetectionZone()
@@ -899,6 +897,26 @@ void ACreaturePawn::HideUpcomingDetectionZone()
 	}
 	SetInhaleVignette(false);
 	SetInhaleAspiration(false);
+	SetPreparingLoop(false);
+}
+
+void ACreaturePawn::SetPreparingLoop(bool bOn)
+{
+	UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this);
+	if (!Audio)
+	{
+		return;
+	}
+	if (bOn && IsActive() && !IsValid(PreparingLoop))
+	{
+		PreparingLoop = Audio->StartLoopAttached(AudioTags::Creature_Preparing, GetRootComponent(), GetCreatureType());
+	}
+	else if (!bOn && PreparingLoop)
+	{
+		// Fondu court : Inhale démarre juste après
+		Audio->StopLoop(PreparingLoop, 0.15f);
+		PreparingLoop = nullptr;
+	}
 }
 
 // ---------------------------------------------------------------------------
