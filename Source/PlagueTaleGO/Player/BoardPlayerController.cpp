@@ -15,6 +15,10 @@
 #include "PlagueTaleGO/Entities/Player/APlayerPawn.h"
 #include "PlagueTaleGO/UI/BoardHUD.h"
 #include "PlagueTaleGO/UI/MenuScreenWidget.h"
+#include "PlagueTaleGO/Audio/AudioTags.h"
+#include "PlagueTaleGO/Audio/BoardAudioSubsystem.h"
+// Include complet : convertir UBoardNodeType* en UBoardDefinition* (contexte audio) exige la classe complète
+#include "PlagueTaleGO/Level/Definitions/BoardNodeType.h"
 
 void ABoardPlayerController::BeginPlay()
 {
@@ -127,6 +131,15 @@ void ABoardPlayerController::HandleSelectStarted()
 		GameFlow->SubmitPlayerIntent(Intent);
 	}
 
+	PressedNode.Reset();
+	float CursorX = 0.f;
+	float CursorY = 0.f;
+	if (Node && GameFlow && GameFlow->CanPlayerAct() && GetMousePosition(CursorX, CursorY))
+	{
+		PressedNode = Node;
+		PressCursorPosition = FVector2D(CursorX, CursorY);
+	}
+
 	// Partout ailleurs (décor, case non jouable, tour ennemi…) : glisser caméra
 	if (CameraRig)
 	{
@@ -138,6 +151,8 @@ void ABoardPlayerController::HandleSelectStarted()
 
 void ABoardPlayerController::HandleSelectCompleted()
 {
+	TryPlayDeniedClickSound();
+
 	if (!bCameraDragging)
 	{
 		return;
@@ -147,6 +162,24 @@ void ABoardPlayerController::HandleSelectCompleted()
 	if (CameraRig)
 	{
 		CameraRig->HandleDragEnd();
+	}
+}
+
+void ABoardPlayerController::TryPlayDeniedClickSound()
+{
+	const ABoardNode* Node = PressedNode.Get();
+	PressedNode.Reset();
+
+	float CursorX = 0.f;
+	float CursorY = 0.f;
+	if (!Node || !GetMousePosition(CursorX, CursorY)
+		|| FVector2D::Distance(FVector2D(CursorX, CursorY), PressCursorPosition) > DeniedClickMaxDistance)
+	{
+		return;
+	}
+	if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
+	{
+		Audio->PlaySound2D(AudioTags::UI_ClickDenied, Node->GetNodeType());
 	}
 }
 

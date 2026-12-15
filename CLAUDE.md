@@ -98,7 +98,7 @@ Ne pas placer ni régler d'`ABoardNode` à la main : elles sont générées par 
 | `SW_` / `MSS_` | Sound Wave / MetaSound Source (pas de Sound Cue) | `Assets/Audio/SFX/`, `Assets/Audio/Music/`… |
 | `SC_` | Sound Class (catégorie de volume) | `Audio/Classes/` |
 | `ATT_` / `SCon_` | Sound Attenuation / Sound Concurrency | `Audio/Settings/` |
-| `DA_AudioLibrary` | Bibliothèque des sons (une seule) | `Audio/` |
+| `DA_AudioLibrary` | Bibliothèque des sons (une seule, choisie dans Project Settings > Board Audio) | `Data/Audio/` |
 | `NS_` | Niagara System | `FX/` |
 | `WBP_` | Widget Blueprint (interface) | `UI/Widgets/` (génériques : boutons, lignes d'option), `UI/HUD/MainMenu/` (écrans du menu), `UI/HUD/Level/` (en jeu) |
 | `T_` / `T_Icon_` | Texture / icône de bouton | `Assets/Textures/`, `Assets/Textures/Icons/` |

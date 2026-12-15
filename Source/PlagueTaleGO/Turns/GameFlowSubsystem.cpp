@@ -241,6 +241,11 @@ void UGameFlowSubsystem::TryPickUpItem()
 	PendingItem = NewObject<UBoardItem>(this, Type->ItemClass);
 	PendingItem->SetItemType(Type);
 
+	if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
+	{
+		Audio->PlaySoundAtLocation(AudioTags::Item_Pickup, Node->GetActorLocation(), Type);
+	}
+
 	UE_LOG(LogPlagueTaleGO, Log, TEXT("[GameFlow] Objet pris sur %s : %s"),
 		*GetNameSafe(Node), *GetNameSafe(PendingItem));
 }

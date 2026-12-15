@@ -13,6 +13,7 @@ void UVictoryState::Enter()
 
 	if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
 	{
+		Audio->StopAllLoops();   // ambiance de chasse
 		Audio->PlaySound2D(AudioTags::Game_Victory);
 	}
 	// L'écran de fin est affiché par ABoardHUD, qui observe le changement d'état

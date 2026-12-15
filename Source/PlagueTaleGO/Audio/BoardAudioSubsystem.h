@@ -81,9 +81,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Audio")
 	void StopLoop(UAudioComponent* Loop, float FadeOutDuration = 0.5f);
 
-	// Arrête toutes les boucles lancées par ce subsystem (victoire, défaite…)
+	// Arrête toutes les boucles lancées par ce subsystem (victoire, défaite…), boucles partagées comprises
 	UFUNCTION(BlueprintCallable, Category = "Audio")
 	void StopAllLoops(float FadeOutDuration = 0.5f);
+
+	// --- Boucles 2D partagées : une seule boucle par événement, quel que soit le nombre de demandeurs ---
+	// Démarre à la première demande, s'arrête quand plus aucun demandeur ne la garde (ex. ambiance de chasse
+	// avec plusieurs Créatures). Un demandeur détruit est oublié tout seul. Le contexte de la première demande est utilisé.
+
+	void AcquireSharedLoop2D(FGameplayTag Event, const UObject* Requester, const UBoardDefinition* Context = nullptr);
+	void ReleaseSharedLoop(FGameplayTag Event, const UObject* Requester, float FadeOutDuration = 0.5f);
 
 	// --- Volumes du joueur (Project Settings > Board Audio > Volume Channels) ---
 
@@ -122,6 +129,15 @@ private:
 
 	// Boucles en cours. Faibles (weak) : un composant audio se détruit seul quand sa boucle est arrêtée.
 	TArray<TWeakObjectPtr<UAudioComponent>> ActiveLoops;
+
+	struct FSharedLoop
+	{
+		TWeakObjectPtr<UAudioComponent> Loop;
+		TArray<TWeakObjectPtr<const UObject>> Requesters;
+	};
+
+	// Boucles partagées en cours, par événement (aussi présentes dans ActiveLoops)
+	TMap<FGameplayTag, FSharedLoop> SharedLoops;
 
 	// Clés des warnings déjà affichés
 	TSet<FString> ReportedWarnings;

@@ -15,6 +15,7 @@ class ACreaturePathVisual;
 class AChaseDustWisp;
 class UBlueDustTrailComponent;
 class UNiagaraComponent;
+class UAudioComponent;
 class UGameFlowState;
 class ABoardCameraRig;
 class UCreatureBodyComponent;
@@ -285,6 +286,15 @@ private:
 
 	void SetLifeState(ECreatureLifeState NewState);
 
+	void SetMode(ECreatureMode NewMode);
+
+	// Ambiance de chasse demandée tant qu'elle est active et en Chase (boucle partagée entre les Créatures)
+	void UpdateChaseLoop();
+	bool bChaseLoopRequested = false;
+
+	// Son court 3D sur la Créature, contexte = son type
+	void PlaySoundOnSelf(FGameplayTag Event) const;
+
 	// Fait le pas suivant, ou finit le tour
 	void ContinueTurn();
 	void FinishTurn();
@@ -473,6 +483,12 @@ private:
 
 	// Effets blancs encore en vie, coupés quand la détection commence (ou à la mort)
 	TArray<TWeakObjectPtr<UNiagaraComponent>> InhaleAspirationEffects;
+
+	// Boucle Audio.Creature.Preparing : mêmes moments que SetInhaleVignette (tour d'alerte), coupée juste avant Inhale
+	void SetPreparingLoop(bool bOn);
+
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> PreparingLoop;
 
 	// --- Poussière du joueur aspirée pendant la poursuite (demande GP, 12/12/2026) ---
 

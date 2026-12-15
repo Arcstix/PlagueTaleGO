@@ -35,6 +35,32 @@ namespace AudioTags
 	// Utilisation d'un objet, sur la case du joueur (3D, son court ; contexte : type de l'objet)
 	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Use);
 
+	// Ramassage d'un objet, sur la case du joueur (3D, son court ; contexte : type de l'objet)
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Pickup);
+
+	// Clic sur une case non jouable pendant que le joueur peut agir, sans glisser la caméra (2D, son court ; contexte : type de la case)
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_ClickDenied);
+
+	// --- Créature (contexte : type de la Créature) ---
+
+	// Réapparition sur son trou (3D, son court). Pas au début du niveau : elle y est déjà
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Creature_Spawn);
+
+	// Début de chaque pas (3D, son court ; contexte : type de la case de destination). Joué via ABoardPawn::MoveSoundEvent, réglé dans BP_WormPawn
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Creature_Move);
+
+	// Tour d'alerte avant une détection : de l'affichage de la zone jusqu'à l'aspiration (boucle 3D attachée)
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Creature_Preparing);
+
+	// Détection : elle aspire sa zone, juste après Preparing, poussière trouvée ou non (3D, son court)
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Creature_Inhale);
+
+	// Début de la chasse : joueur ou trace trouvé (2D, son court)
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Creature_Detected);
+
+	// Ambiance de chasse : tant qu'au moins une Créature chasse, coupée en fin de partie (boucle 2D partagée)
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Creature_ChaseLoop);
+
 	// --- Menu principal (tous 2D, sons courts) ---
 
 	// Un bouton de menu devient surligné : survol souris ou sélection clavier (UMenuNavigableWidget::HoverSound)

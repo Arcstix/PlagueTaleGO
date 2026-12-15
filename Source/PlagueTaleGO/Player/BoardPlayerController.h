@@ -82,6 +82,16 @@ private:
 
 	bool bCameraDragging = false;
 
+	// Distance max (pixels) entre l'appui et le relâchement pour qu'un clic sur une case non jouable soit un clic refusé, pas un glisser
+	UPROPERTY(EditDefaultsOnly, Category = "Audio", meta = (ClampMin = "0", ToolTip = "Max cursor distance (pixels) between press and release for a click on a non-playable cell to play the denied sound instead of being a camera drag."))
+	float DeniedClickMaxDistance = 8.f;
+
+	// Case non jouable appuyée pendant que le joueur peut agir (candidate au son « clic refusé »)
+	TWeakObjectPtr<ABoardNode> PressedNode;
+	FVector2D PressCursorPosition = FVector2D::ZeroVector;
+
+	void TryPlayDeniedClickSound();
+
 	// Position du curseur à l'image précédente, pour calculer le mouvement du glisser
 	FVector2D LastCursorPosition = FVector2D::ZeroVector;
 
