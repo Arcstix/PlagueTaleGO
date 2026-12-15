@@ -3,7 +3,6 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "BoardHighlightType.h"
 #include "GameFramework/Actor.h"
 #include "GameplayTagContainer.h"
 #include "BoardNode.generated.h"
@@ -11,10 +10,8 @@
 class ABoardPawn;
 class UBoardItem;
 class UStaticMeshComponent;
-class UMaterialInstanceDynamic;
 class UBoardNodeType;
 class ABoard;
-class UBoardCameraView;
 
 /**
  * Une case du plateau, telle qu'elle existe dans la scène.
@@ -43,14 +40,6 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Board")
 	UBoardNodeType* GetNodeType() const { return NodeType; }
 
-	// Hauteur (monde) du dessus du mesh de la case. Sans mesh : hauteur de l'acteur.
-	// Sert à poser un visuel SUR la case (ex. la poussière bleue) plutôt qu'à son origine, qui peut être dedans.
-	float GetSurfaceZ() const;
-
-	// Point de vue de la case (copié du layout à la génération). nullptr = aucun.
-	UBoardCameraView* GetCameraView() const { return CameraView; }
-	void SetCameraView(UBoardCameraView* InCameraView);
-
 	// Vrai si le type de la case possède ce comportement (Gameplay Tag, ex. Board.Node.Exit)
 	UFUNCTION(BlueprintPure, Category = "Board")
 	bool HasBehavior(FGameplayTag Behavior) const;
@@ -73,25 +62,6 @@ public:
 	// Réapplique le visuel du type actuel (ex. après modification du Data Asset du type dans l'éditeur)
 	void RefreshVisuals() { ApplyNodeTypeVisuals(); }
 
-	// --- Surbrillance (visuel uniquement, rien n'est sauvegardé dans le niveau) ---
-
-	// Colore la case : Amount = 0 (couleur normale) à 1 (entièrement Color).
-	// Le matériau de la case doit avoir les paramètres HighlightColor et HighlightAmount.
-	UFUNCTION(BlueprintCallable, Category = "Board|Visuals")
-	void SetHighlight(FLinearColor Color, float Amount);
-
-	// Rend à la case sa couleur normale
-	UFUNCTION(BlueprintCallable, Category = "Board|Visuals")
-	void ClearHighlight();
-
-	// Joue un fondu de surbrillance. Le Tick n'est activé que pendant le fondu.
-	// En fin de fondu, la case reste sur Fade.EndAmount. SetHighlight ou ClearHighlight l'interrompent.
-	UFUNCTION(BlueprintCallable, Category = "Board|Visuals")
-	void PlayHighlightFade(const FBoardHighlightFade& Fade);
-
-	UFUNCTION(BlueprintPure, Category = "Board|Visuals")
-	bool IsFading() const { return ActiveFade.Duration > 0.f; }
-	
 #if WITH_EDITORONLY_DATA
 	// --- Ancien format, lu uniquement par la migration (commande BoardEditor.ImportLegacy) ---
 	TSubclassOf<ABoardPawn> GetLegacyStartingEntity() const { return StartingEntity_DEPRECATED; }
@@ -104,9 +74,6 @@ protected:
 	// Cale la case sur la grille et applique le visuel de son type.
 	// Rejoué au chargement, au déplacement et après un Ctrl+Z dans l'éditeur.
 	virtual void OnConstruction(const FTransform& Transform) override;
-
-	// Utilisé uniquement pendant un fondu (activé par PlayHighlightFade, coupé à la fin)
-	virtual void Tick(float DeltaSeconds) override;
 
 #if WITH_EDITOR
 	// Après un Ctrl+Z, NodeType a pu changer : on réapplique son visuel
@@ -128,9 +95,6 @@ protected:
 	// Type de la case (visuel + comportements)
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Board")
 	TObjectPtr<UBoardNodeType> NodeType;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Board")
-	TObjectPtr<UBoardCameraView> CameraView;
 
 	// --- État d'exécution ---
 
@@ -161,21 +125,4 @@ private:
 
 	// Le ABoard du niveau, ou nullptr s'il n'y en a pas
 	ABoard* FindBoard() const;
-
-	// Crée au premier besoin une instance dynamique du matériau pour chaque slot du mesh
-	void EnsureHighlightMaterials();
-
-	// Règle les paramètres du matériau, sans toucher au fondu en cours
-	void ApplyHighlight(FLinearColor Color, float Amount);
-
-	// Arrête le fondu en cours et coupe le Tick
-	void StopFade();
-
-	// Fondu en cours (ActiveFade.Duration = 0 : aucun fondu)
-	FBoardHighlightFade ActiveFade;
-	float FadeElapsed = 0.f;
-
-	// Instances dynamiques utilisées pour la surbrillance. Transient : créées en jeu, jamais sauvegardées.
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UMaterialInstanceDynamic>> HighlightMaterials;
 };
