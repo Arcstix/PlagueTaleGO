@@ -42,7 +42,10 @@ namespace AudioTags
 	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_ClickDenied);
 
 	// --- Créature (contexte : type de la Créature) ---
-
+	
+	// Prévient que le ver spawn au prochain tour (2D, son court).
+	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Creature_SpawnWarning);
+	
 	// Réapparition sur son trou (3D, son court). Pas au début du niveau : elle y est déjà
 	PLAGUETALEGO_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Creature_Spawn);
 

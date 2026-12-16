@@ -11,6 +11,7 @@ namespace AudioTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Pickup, "Audio.Item.Pickup", "Ramassage d'un objet, sur la case du joueur (3D). Varie selon le type de l'objet.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UI_ClickDenied, "Audio.UI.ClickDenied", "Clic sur une case non jouable, sans glisser la caméra (2D). Varie selon le type de la case.");
 
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_SpawnWarning, "Audio.Creature.SpawnWarning", "Créature : avertissement de spawn au prochain tour (2D).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_Spawn, "Audio.Creature.Spawn", "Créature : réapparition sur son trou (3D).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_Move, "Audio.Creature.Move", "Créature : début de chaque pas (3D). Réglé dans BP_WormPawn (Move Sound Event).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Creature_Preparing, "Audio.Creature.Preparing", "Créature : tour d'alerte avant une détection, jusqu'à l'aspiration (boucle 3D).");

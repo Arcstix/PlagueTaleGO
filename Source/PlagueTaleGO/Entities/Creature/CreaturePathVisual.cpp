@@ -16,6 +16,8 @@
 #include "Components/MeshComponent.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "PlagueTaleGO/Audio/AudioTags.h"
+#include "PlagueTaleGO/Audio/BoardAudioSubsystem.h"
 
 namespace
 {
@@ -483,6 +485,11 @@ void ACreaturePathVisual::ShowSpawnWarning(const FVector& Location)
 	if (!bSpawnWarningReady)
 	{
 		return;
+	}
+	
+	if (UBoardAudioSubsystem* Audio = UBoardAudioSubsystem::Get(this))
+	{
+		Audio->PlaySound2D(AudioTags::Creature_SpawnWarning);
 	}
 	SpawnWarningSign->SetWorldLocation(Location);
 	SpawnWarningSign->SetVisibility(true);
